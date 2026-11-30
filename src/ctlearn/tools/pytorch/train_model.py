@@ -12,7 +12,12 @@ import torch.nn as nn
 import torchmetrics
 from ctapipe.core.tool import ToolConfigurationError
 from ctapipe.core.traits import Bool, Int
-from torch.utils.data import DataLoader
+from torch.utils.data import (
+    BatchSampler,
+    DataLoader,
+    RandomSampler,
+    SequentialSampler,
+)
 from torch.utils.tensorboard import SummaryWriter
 
 from ctlearn.core.model import CTLearnModel
@@ -118,8 +123,14 @@ class TrainCTLearnPyTorchModel(TrainCTLearnModel):
         # Create a dedicated Generator for the DataLoader
         g = torch.Generator()
         g.manual_seed(self.random_seed)
+        # The dataset is indexed with a whole list of event indices per batch
+        # (via a BatchSampler, with ``batch_size=None`` to disable automatic
+        # batching). Requesting single events would call the DLDataReader once
+        # per event, which is extremely expensive in stereo mode (astropy grouping,
+        # blank telescope insertion and sorting for every single event).
+        global_batch_size = self.batch_size * self.num_devices
         dataloader_kwargs = {
-            "batch_size": self.batch_size * self.num_devices,
+            "batch_size": None,
             "num_workers": self.num_workers,
             "persistent_workers": self.persistent_workers,
             "pin_memory": torch.cuda.is_available(),
@@ -138,8 +149,12 @@ class TrainCTLearnPyTorchModel(TrainCTLearnModel):
         )
         self.training_loader = DataLoader(
             dataset=self.training_dataset,
-            shuffle=True,  # Enables shuffling
-            generator=g,  # Controls the shuffling seed deterministically
+            # Shuffle the events; the generator controls the seed deterministically
+            sampler=BatchSampler(
+                RandomSampler(self.training_dataset, generator=g),
+                batch_size=global_batch_size,
+                drop_last=False,
+            ),
             **dataloader_kwargs,
         )
         self.validation_dataset = PyTorchDataset(
@@ -151,7 +166,11 @@ class TrainCTLearnPyTorchModel(TrainCTLearnModel):
         )
         self.validation_loader = DataLoader(
             dataset=self.validation_dataset,
-            shuffle=False,  # Disables shuffling
+            sampler=BatchSampler(
+                SequentialSampler(self.validation_dataset),
+                batch_size=global_batch_size,
+                drop_last=False,
+            ),
             **dataloader_kwargs,
         )
 

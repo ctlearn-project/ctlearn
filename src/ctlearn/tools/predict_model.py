@@ -942,7 +942,7 @@ class PredictCTLearnModel(Tool):
         # Load the model and make sure it is not a state dict
         import torch
         import torch.nn as nn
-        from torch.utils.data import DataLoader
+        from torch.utils.data import BatchSampler, DataLoader, SequentialSampler
 
         from ctlearn.core.pytorch.dataset import PyTorchDataset
 
@@ -985,12 +985,17 @@ class PredictCTLearnModel(Tool):
             sort_by_intensity=self.sort_by_intensity,
             stack_telescope_images=self.stack_telescope_images,
         )
+        # Request whole batches from the dataset (one DLDataReader call per batch
+        # instead of one per event), which is crucial for the stereo performance.
         data_loader = DataLoader(
             dataset,
-            batch_size=self.batch_size * self.num_devices,
-            shuffle=False,
+            sampler=BatchSampler(
+                SequentialSampler(dataset),
+                batch_size=self.batch_size * self.num_devices,
+                drop_last=False,
+            ),
+            batch_size=None,
             pin_memory=torch.cuda.is_available(),
-            drop_last=False,
         )
         predictions_dict, feature_vectors_list = {}, []
         with torch.no_grad():
