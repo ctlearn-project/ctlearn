@@ -45,12 +45,14 @@ First, create and activate a fresh conda environment:
 .. code-block:: bash
 
    # Linux:
-   mamba create -n ctlearn -c conda-forge python==3.12 llvmlite triton
+   mamba create -n ctlearn -c conda-forge python==3.12 llvmlite triton graphviz nodejs
    # macOS/Windows:
-   mamba create -n ctlearn -c conda-forge python==3.12 llvmlite
+   mamba create -n ctlearn -c conda-forge python==3.12 llvmlite graphviz nodejs
    conda activate ctlearn
 
 Note: For macOS and Windows, the `triton` package is not available and should be omitted from the installation.
+The ``graphviz`` (rendering CWL workflow graphs) and ``nodejs`` (running CWL workflows with JavaScript expressions) packages are installed from conda-forge because they are not available from PyPI.
+
 The latest version of this package can be installed via pip:
 
 .. code-block:: bash

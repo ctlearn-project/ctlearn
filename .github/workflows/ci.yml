@@ -140,7 +140,7 @@ jobs:
       - name: Install documentation dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y graphviz
+          sudo apt-get install -y graphviz nodejs
           python -m pip install --upgrade pip
           python -m pip install .
           python -m pip install -r docs/requirements.txt
@@ -465,6 +465,20 @@ jobs:
         run: |
           flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
           flake8 . --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
+
+      - name: Ensure Node.js for CWL workflow tests
+        if: >-
+          matrix.os == 'ubuntu-24.04' &&
+          matrix.python-version == '3.12' &&
+          matrix.dl1dh-version == 'latest' &&
+          matrix.tensorflow-version == 'latest' &&
+          matrix.torch-version == 'latest'
+        run: |
+          if ! command -v node >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y nodejs
+          fi
+          node --version
 
       - name: Run pytest with coverage
         if: >-
