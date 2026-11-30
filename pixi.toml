@@ -21,6 +21,7 @@ pyirf = "~=0.14.0"
 
 [feature.test.dependencies]
 filelock = "*"
+nodejs = "*"
 pytest = ">=9.0"
 pytest-astropy-header = "*"
 pytest-cov = "*"
@@ -31,6 +32,7 @@ test = "pytest"
 
 [feature.doc.dependencies]
 graphviz = "*"
+nodejs = "*"
 sphinx = "*"
 sphinx-rtd-theme = "*"
 

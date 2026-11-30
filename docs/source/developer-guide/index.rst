@@ -55,10 +55,18 @@ We support two methods: *pip/venv* and `Pixi <https://pixi.sh/>`__.
 
             $ git clone https://github.com/ctlearn-project/ctlearn.git
             $ cd ctlearn
-            $ python -m venv .venv
-            $ source .venv/bin/activate
+            $ # Linux:
+            $ mamba create -n ctlearn-dev -c conda-forge python==3.12 llvmlite triton graphviz nodejs
+            $ # macOS:
+            $ mamba create -n ctlearn-dev -c conda-forge python==3.12 llvmlite graphviz nodejs
+            $ conda activate ctlearn-dev
             $ python -m pip install --upgrade pip
             $ python -m pip install -e ".[dev]"
+
+        Graphviz (rendering CWL workflow graphs) and Node.js (running CWL
+        workflows with JavaScript expressions) are not available from PyPI, so
+        they are installed from conda-forge. Alternatively, install them with
+        your system package manager and use ``python -m venv`` instead.
 
 .. include:: ../../../CONTRIBUTING.rst
 
