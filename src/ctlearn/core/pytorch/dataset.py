@@ -8,6 +8,11 @@ from dl1_data_handler.reader import ProcessType
 from torch.utils.data import Dataset
 
 
+def _to_float32_array(data):
+    """Stack a list of arrays into a single contiguous float32 NumPy array."""
+    return np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+
+
 class PyTorchDataset(Dataset):
     """
     Generates items/batches for PyTorch application based on DLDataReader.
@@ -242,13 +247,15 @@ class PyTorchDataset(Dataset):
         # Construct task tensors
         if "type" in self.tasks:
             # 1D Tensor of class indices: shape (batch_size,)
-            type_labels = torch.tensor(true_shower_primary_class, dtype=torch.long)
+            type_labels = torch.from_numpy(
+                np.asarray(true_shower_primary_class, dtype=np.int64)
+            )
             labels["type"] = type_labels
             if len(self.tasks) == 1:
                 labels = type_labels
 
         if "energy" in self.tasks:
-            energy_tensor = torch.tensor(log_true_energy, dtype=torch.float32)
+            energy_tensor = torch.from_numpy(_to_float32_array(log_true_energy))
             if isinstance(labels, dict):
                 labels["energy"] = energy_tensor
 
@@ -268,15 +275,17 @@ class PyTorchDataset(Dataset):
                 labels["cameradirection"] = cam_tensor
 
         # Permute feature axes to PyTorch channel conventions
+        # Note: use ``torch.from_numpy`` on a single float32 NumPy array instead of
+        # ``torch.tensor(np.array(...))``. The latter performs an additional
+        # multi-threaded copy that spins up all OpenMP threads of the machine
+        # and leads to a huge CPU usage without any speed-up.
         if "features" in batch.colnames:
-            raw_features = torch.tensor(np.array(features), dtype=torch.float32)
+            raw_features = torch.from_numpy(_to_float32_array(features))
             # Shape: (B, H, W, C) -> Permute to (B, C, H, W)
             features = raw_features.permute(0, 3, 1, 2)
         if "mono_feature_vectors" in batch.colnames:
-            features = torch.tensor(np.array(mono_feature_vectors), dtype=torch.float32)
+            features = torch.from_numpy(_to_float32_array(mono_feature_vectors))
         if "stereo_feature_vectors" in batch.colnames:
-            features = torch.tensor(
-                np.array(stereo_feature_vectors), dtype=torch.float32
-            )
+            features = torch.from_numpy(_to_float32_array(stereo_feature_vectors))
 
         return features, labels
