@@ -3,8 +3,9 @@
 __all__ = ["KerasSequence"]
 
 import numpy as np
-from dl1_data_handler.reader import ProcessType
 from keras.utils import Sequence, to_categorical
+
+from ctlearn.core.utils import get_stereo_group_keys
 
 
 class KerasSequence(Sequence):
@@ -233,20 +234,9 @@ class KerasSequence(Sequence):
             A tuple containing the input data as features and the corresponding labels.
         """
         labels = {}
-        if self.DLDataReader.process_type == ProcessType.Simulation:
-            batch_grouped = batch.group_by(
-                [
-                    "obs_id",
-                    "event_id",
-                    "file_index",
-                    "tel_type_id",
-                    "true_shower_primary_class",
-                ]
-            )
-        elif self.DLDataReader.process_type == ProcessType.Observation:
-            batch_grouped = batch.group_by(
-                ["obs_id", "event_id", "file_index", "tel_type_id"]
-            )
+        batch_grouped = batch.group_by(
+            get_stereo_group_keys(self.DLDataReader.process_type)
+        )
         features, mono_feature_vectors, stereo_feature_vectors = [], [], []
         true_shower_primary_class = []
         log_true_energy = []
