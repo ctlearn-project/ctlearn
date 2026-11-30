@@ -16,3 +16,9 @@ workflow pipelines.
 
 .. cwl_workflow:: workflows/train_ctlearn_models.cwl
    :package: ctlearn
+
+Prediction Workflow
+===================
+
+.. cwl_workflow:: workflows/predict_ctlearn_models.cwl
+   :package: ctlearn

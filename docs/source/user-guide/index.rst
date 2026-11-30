@@ -157,6 +157,12 @@ The following command will display all available options for predicting with a C
     $ ctlearn-predict-mono-model --help-all
     $ ctlearn-predict-stereo-model --help-all
 
+The installed package also includes the CWL prediction tool at
+``workflows/predict_ctlearn_models.cwl``. Select ``mono`` or ``stereo`` and
+provide the input data, model files and reader configuration as described in
+the :ref:`CWL tool reference <cwl-tools>`. The model files must use the same
+framework. Output filenames are relative to the CWL working directory.
+
 **Example: Predicting with a trained mono classification model**
 
 Use the same reader configuration as for training:
