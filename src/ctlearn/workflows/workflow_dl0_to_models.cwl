@@ -8,8 +8,8 @@ doc: |
   separately, and train classification, energy and direction models. Mono uses
   camera direction; stereo uses sky direction. Signal is used for all three
   models; background is used for classification only. Set ``waveforms`` to
-  train on R1 waveforms instead of DL1 images; this requires mono mode and the
-  waveform reader in the training configurations.
+  also process R1 waveforms (the DL1 images are always written); this requires
+  mono mode and the waveform reader in the training configurations.
 requirements:
   SubworkflowFeatureRequirement: {}
   StepInputExpressionRequirement: {}
@@ -27,7 +27,7 @@ inputs:
   waveforms:
     type: boolean
     default: false
-    doc: Train on R1 waveforms instead of DL1 images; mono mode only.
+    doc: Also store R1 waveforms and train on them; DL1 images are always written. Mono mode only.
   merge_config:
     type: File?
     doc: Optional ctapipe-merge configuration for training inputs.

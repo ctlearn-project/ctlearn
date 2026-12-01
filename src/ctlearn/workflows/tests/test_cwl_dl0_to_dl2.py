@@ -157,7 +157,7 @@ def test_dl0_to_dl2_waveforms_mono(
 
     with tables.open_file(outdir / "gamma.dl1.h5") as file:
         assert R1_TEL_GROUP in file.root
-        assert DL1_TEL_IMAGES_GROUP not in file.root
+        assert DL1_TEL_IMAGES_GROUP in file.root
     with TableLoader(
         outdir / "gamma.dl2.h5", pointing=True, focal_length_choice="EQUIVALENT"
     ) as loader:

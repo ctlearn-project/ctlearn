@@ -9,7 +9,7 @@ doc: |
   all processed files are merged into one file; set ``max_files_per_merge`` to
   create several merged files. Use this workflow once per dataset (for example
   signal and background) so that classes stay separate. Set ``waveforms`` to
-  store R1 waveforms instead of DL1 images.
+  also store R1 waveforms; the DL1 images are always written.
 requirements:
   ScatterFeatureRequirement: {}
   StepInputExpressionRequirement: {}
@@ -27,7 +27,7 @@ inputs:
   waveforms:
     type: boolean
     default: false
-    doc: Store R1 waveforms instead of DL1 images.
+    doc: Also store R1 waveforms; DL1 images are always written.
   merge_config:
     type: File?
     doc: Optional ctapipe-merge configuration.
@@ -71,9 +71,6 @@ steps:
       dl1_filename: names/dl1_names
       processing_config: processing_config
       write_r1_waveforms: waveforms
-      write_dl1_images:
-        source: waveforms
-        valueFrom: $(!self)
     out: [dl1, provenance_log]
   batches:
     run: batch_training_data.cwl

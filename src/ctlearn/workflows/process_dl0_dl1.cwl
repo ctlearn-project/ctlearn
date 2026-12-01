@@ -6,8 +6,9 @@ label: Process DL0 to DL1
 doc: |
   Process a single input file with ctapipe-process, writing the DL1 parameters
   and, by default, the DL1 images needed for CTLearn image-based prediction.
-  Set ``write_r1_waveforms`` to store R1 waveforms for CTLearn's waveform
-  reader instead; the image output can then be disabled.
+  Set ``write_r1_waveforms`` to additionally store R1 waveforms for CTLearn's
+  waveform reader; the image output stays enabled unless it is disabled
+  explicitly.
 baseCommand:
   - ctapipe-process
   - --DataWriter.write_dl2=False

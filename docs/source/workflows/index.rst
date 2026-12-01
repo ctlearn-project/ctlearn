@@ -38,6 +38,18 @@ directory so that its relative step references remain available:
            check=True,
        )
 
+R1 waveforms
+============
+
+The DL0-to-DL2, process-and-train and process-train-and-predict workflows
+below also support CTLearn's waveform reader. Set the ``waveforms`` input to
+``true`` to write R1 waveforms in addition to the DL1 images during processing, and
+select the reader in the training and prediction configurations, e.g.
+``dl1dh_reader_type: DLWaveformReader``. Waveforms are only supported in mono
+mode; the workflows fail before processing any data if ``waveforms`` is combined
+with stereo mode. The processed and merged files keep the ``.dl1.h5`` suffix and
+contain the R1 waveforms, the DL1 images and the DL1 parameters.
+
 Process and train
 =================
 

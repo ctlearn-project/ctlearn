@@ -30,7 +30,7 @@ inputs:
   waveforms:
     type: boolean
     default: false
-    doc: Use R1 waveforms instead of DL1 images; mono mode only.
+    doc: Also use R1 waveforms; DL1 images are always written. Mono mode only.
   merge_config:
     type: File?
     doc: Optional ctapipe-merge configuration for training inputs.
