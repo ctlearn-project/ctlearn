@@ -6,7 +6,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ctlearn.tools.pytorch.train_model &#8212; ctlearn 0.11.2.dev5+gab3e70b7c documentation</title>
+    <title>ctlearn.tools.pytorch.train_model &#8212; ctlearn 0.11.2.dev8+ga8d8a3042 documentation</title>
   
   
   
@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../../../_static/documentation_options.js?v=02502e8b"></script>
+    <script src="../../../../_static/documentation_options.js?v=bdd77e88"></script>
     <script src="../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -64,7 +64,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.11.2.dev5+gab3e70b7c" />
+  <meta name="docsearch:version" content="0.11.2.dev8+ga8d8a3042" />
   
     
     <script src="../../../../_static/searchtools.js"></script>
@@ -141,8 +141,8 @@
     
     
     
-    <img src="../../../../_static/ctlearn_logo_transparent.png" class="logo__image only-dark" alt="ctlearn 0.11.2.dev5+gab3e70b7c documentation - Home"/>
-    <img src="../../../../_static/ctlearn_logo_transparent.png" class="logo__image only-light pst-js-only" alt="ctlearn 0.11.2.dev5+gab3e70b7c documentation - Home"/>
+    <img src="../../../../_static/ctlearn_logo_transparent.png" class="logo__image only-dark" alt="ctlearn 0.11.2.dev8+ga8d8a3042 documentation - Home"/>
+    <img src="../../../../_static/ctlearn_logo_transparent.png" class="logo__image only-light pst-js-only" alt="ctlearn 0.11.2.dev8+ga8d8a3042 documentation - Home"/>
   
   
 </a></div>
@@ -504,7 +504,12 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">torchmetrics</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ctapipe.core.tool</span><span class="w"> </span><span class="kn">import</span> <span class="n">ToolConfigurationError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ctapipe.core.traits</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bool</span><span class="p">,</span> <span class="n">Int</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">torch.utils.data</span><span class="w"> </span><span class="kn">import</span> <span class="n">DataLoader</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">torch.utils.data</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">BatchSampler</span><span class="p">,</span>
+    <span class="n">DataLoader</span><span class="p">,</span>
+    <span class="n">RandomSampler</span><span class="p">,</span>
+    <span class="n">SequentialSampler</span><span class="p">,</span>
+<span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">torch.utils.tensorboard</span><span class="w"> </span><span class="kn">import</span> <span class="n">SummaryWriter</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">ctlearn.core.model</span><span class="w"> </span><span class="kn">import</span> <span class="n">CTLearnModel</span>
@@ -614,8 +619,14 @@
         <span class="c1"># Create a dedicated Generator for the DataLoader</span>
         <span class="n">g</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">Generator</span><span class="p">()</span>
         <span class="n">g</span><span class="o">.</span><span class="n">manual_seed</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">random_seed</span><span class="p">)</span>
+        <span class="c1"># The dataset is indexed with a whole list of event indices per batch</span>
+        <span class="c1"># (via a BatchSampler, with ``batch_size=None`` to disable automatic</span>
+        <span class="c1"># batching). Requesting single events would call the DLDataReader once</span>
+        <span class="c1"># per event, which is extremely expensive in stereo mode (astropy grouping,</span>
+        <span class="c1"># blank telescope insertion and sorting for every single event).</span>
+        <span class="n">global_batch_size</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">batch_size</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">num_devices</span>
         <span class="n">dataloader_kwargs</span> <span class="o">=</span> <span class="p">{</span>
-            <span class="s2">"batch_size"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">batch_size</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">num_devices</span><span class="p">,</span>
+            <span class="s2">"batch_size"</span><span class="p">:</span> <span class="kc">None</span><span class="p">,</span>
             <span class="s2">"num_workers"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">num_workers</span><span class="p">,</span>
             <span class="s2">"persistent_workers"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">persistent_workers</span><span class="p">,</span>
             <span class="s2">"pin_memory"</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">cuda</span><span class="o">.</span><span class="n">is_available</span><span class="p">(),</span>
@@ -634,8 +645,12 @@
         <span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">training_loader</span> <span class="o">=</span> <span class="n">DataLoader</span><span class="p">(</span>
             <span class="n">dataset</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">training_dataset</span><span class="p">,</span>
-            <span class="n">shuffle</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># Enables shuffling</span>
-            <span class="n">generator</span><span class="o">=</span><span class="n">g</span><span class="p">,</span>  <span class="c1"># Controls the shuffling seed deterministically</span>
+            <span class="c1"># Shuffle the events; the generator controls the seed deterministically</span>
+            <span class="n">sampler</span><span class="o">=</span><span class="n">BatchSampler</span><span class="p">(</span>
+                <span class="n">RandomSampler</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">training_dataset</span><span class="p">,</span> <span class="n">generator</span><span class="o">=</span><span class="n">g</span><span class="p">),</span>
+                <span class="n">batch_size</span><span class="o">=</span><span class="n">global_batch_size</span><span class="p">,</span>
+                <span class="n">drop_last</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+            <span class="p">),</span>
             <span class="o">**</span><span class="n">dataloader_kwargs</span><span class="p">,</span>
         <span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">validation_dataset</span> <span class="o">=</span> <span class="n">PyTorchDataset</span><span class="p">(</span>
@@ -647,7 +662,11 @@
         <span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">validation_loader</span> <span class="o">=</span> <span class="n">DataLoader</span><span class="p">(</span>
             <span class="n">dataset</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">validation_dataset</span><span class="p">,</span>
-            <span class="n">shuffle</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>  <span class="c1"># Disables shuffling</span>
+            <span class="n">sampler</span><span class="o">=</span><span class="n">BatchSampler</span><span class="p">(</span>
+                <span class="n">SequentialSampler</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">validation_dataset</span><span class="p">),</span>
+                <span class="n">batch_size</span><span class="o">=</span><span class="n">global_batch_size</span><span class="p">,</span>
+                <span class="n">drop_last</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+            <span class="p">),</span>
             <span class="o">**</span><span class="n">dataloader_kwargs</span><span class="p">,</span>
         <span class="p">)</span>
 
@@ -1261,7 +1280,7 @@
 
   <p class="copyright">
     
-      © Copyright CTLearn devs.  Last updated 26 Nov 2026 16:33.
+      © Copyright CTLearn devs.  Last updated 01 Dec 2026 11:08.
       <br/>
     
   </p>

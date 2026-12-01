@@ -6,7 +6,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ctlearn.core.pytorch.dataset &#8212; ctlearn 0.11.2.dev5+gab3e70b7c documentation</title>
+    <title>ctlearn.core.pytorch.dataset &#8212; ctlearn 0.11.2.dev8+ga8d8a3042 documentation</title>
   
   
   
@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../../../_static/documentation_options.js?v=02502e8b"></script>
+    <script src="../../../../_static/documentation_options.js?v=bdd77e88"></script>
     <script src="../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -64,7 +64,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.11.2.dev5+gab3e70b7c" />
+  <meta name="docsearch:version" content="0.11.2.dev8+ga8d8a3042" />
   
     
     <script src="../../../../_static/searchtools.js"></script>
@@ -141,8 +141,8 @@
     
     
     
-    <img src="../../../../_static/ctlearn_logo_transparent.png" class="logo__image only-dark" alt="ctlearn 0.11.2.dev5+gab3e70b7c documentation - Home"/>
-    <img src="../../../../_static/ctlearn_logo_transparent.png" class="logo__image only-light pst-js-only" alt="ctlearn 0.11.2.dev5+gab3e70b7c documentation - Home"/>
+    <img src="../../../../_static/ctlearn_logo_transparent.png" class="logo__image only-dark" alt="ctlearn 0.11.2.dev8+ga8d8a3042 documentation - Home"/>
+    <img src="../../../../_static/ctlearn_logo_transparent.png" class="logo__image only-light pst-js-only" alt="ctlearn 0.11.2.dev8+ga8d8a3042 documentation - Home"/>
   
   
 </a></div>
@@ -496,8 +496,14 @@
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">dl1_data_handler.reader</span><span class="w"> </span><span class="kn">import</span> <span class="n">ProcessType</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">torch.utils.data</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">ctlearn.core.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_stereo_group_keys</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_to_float32_array</span><span class="p">(</span><span class="n">data</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Stack a list of arrays into a single contiguous float32 NumPy array."""</span>
+    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">ascontiguousarray</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float32</span><span class="p">))</span>
 
 
 <div class="viewcode-block" id="PyTorchDataset">
@@ -678,12 +684,9 @@
 <span class="sd">            Target labels for the array event.</span>
 <span class="sd">        """</span>
         <span class="n">labels</span> <span class="o">=</span> <span class="p">{}</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">DLDataReader</span><span class="o">.</span><span class="n">process_type</span> <span class="o">==</span> <span class="n">ProcessType</span><span class="o">.</span><span class="n">Simulation</span><span class="p">:</span>
-            <span class="n">batch_grouped</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">group_by</span><span class="p">(</span>
-                <span class="p">[</span><span class="s2">"obs_id"</span><span class="p">,</span> <span class="s2">"event_id"</span><span class="p">,</span> <span class="s2">"tel_type_id"</span><span class="p">,</span> <span class="s2">"true_shower_primary_class"</span><span class="p">]</span>
-            <span class="p">)</span>
-        <span class="k">elif</span> <span class="bp">self</span><span class="o">.</span><span class="n">DLDataReader</span><span class="o">.</span><span class="n">process_type</span> <span class="o">==</span> <span class="n">ProcessType</span><span class="o">.</span><span class="n">Observation</span><span class="p">:</span>
-            <span class="n">batch_grouped</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">group_by</span><span class="p">([</span><span class="s2">"obs_id"</span><span class="p">,</span> <span class="s2">"event_id"</span><span class="p">,</span> <span class="s2">"tel_type_id"</span><span class="p">])</span>
+        <span class="n">batch_grouped</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">group_by</span><span class="p">(</span>
+            <span class="n">get_stereo_group_keys</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">DLDataReader</span><span class="o">.</span><span class="n">process_type</span><span class="p">)</span>
+        <span class="p">)</span>
 
         <span class="n">features</span><span class="p">,</span> <span class="n">mono_feature_vectors</span><span class="p">,</span> <span class="n">stereo_feature_vectors</span> <span class="o">=</span> <span class="p">[],</span> <span class="p">[],</span> <span class="p">[]</span>
         <span class="n">true_shower_primary_class</span> <span class="o">=</span> <span class="p">[]</span>
@@ -728,13 +731,15 @@
         <span class="c1"># Construct task tensors</span>
         <span class="k">if</span> <span class="s2">"type"</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">tasks</span><span class="p">:</span>
             <span class="c1"># 1D Tensor of class indices: shape (batch_size,)</span>
-            <span class="n">type_labels</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">(</span><span class="n">true_shower_primary_class</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">long</span><span class="p">)</span>
+            <span class="n">type_labels</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">from_numpy</span><span class="p">(</span>
+                <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">true_shower_primary_class</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">int64</span><span class="p">)</span>
+            <span class="p">)</span>
             <span class="n">labels</span><span class="p">[</span><span class="s2">"type"</span><span class="p">]</span> <span class="o">=</span> <span class="n">type_labels</span>
             <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tasks</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
                 <span class="n">labels</span> <span class="o">=</span> <span class="n">type_labels</span>
 
         <span class="k">if</span> <span class="s2">"energy"</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">tasks</span><span class="p">:</span>
-            <span class="n">energy_tensor</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">(</span><span class="n">log_true_energy</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float32</span><span class="p">)</span>
+            <span class="n">energy_tensor</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">from_numpy</span><span class="p">(</span><span class="n">_to_float32_array</span><span class="p">(</span><span class="n">log_true_energy</span><span class="p">))</span>
             <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">labels</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
                 <span class="n">labels</span><span class="p">[</span><span class="s2">"energy"</span><span class="p">]</span> <span class="o">=</span> <span class="n">energy_tensor</span>
 
@@ -754,16 +759,18 @@
                 <span class="n">labels</span><span class="p">[</span><span class="s2">"cameradirection"</span><span class="p">]</span> <span class="o">=</span> <span class="n">cam_tensor</span>
 
         <span class="c1"># Permute feature axes to PyTorch channel conventions</span>
+        <span class="c1"># Note: use ``torch.from_numpy`` on a single float32 NumPy array instead of</span>
+        <span class="c1"># ``torch.tensor(np.array(...))``. The latter performs an additional</span>
+        <span class="c1"># multi-threaded copy that spins up all OpenMP threads of the machine</span>
+        <span class="c1"># and leads to a huge CPU usage without any speed-up.</span>
         <span class="k">if</span> <span class="s2">"features"</span> <span class="ow">in</span> <span class="n">batch</span><span class="o">.</span><span class="n">colnames</span><span class="p">:</span>
-            <span class="n">raw_features</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">features</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float32</span><span class="p">)</span>
+            <span class="n">raw_features</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">from_numpy</span><span class="p">(</span><span class="n">_to_float32_array</span><span class="p">(</span><span class="n">features</span><span class="p">))</span>
             <span class="c1"># Shape: (B, H, W, C) -&gt; Permute to (B, C, H, W)</span>
             <span class="n">features</span> <span class="o">=</span> <span class="n">raw_features</span><span class="o">.</span><span class="n">permute</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
         <span class="k">if</span> <span class="s2">"mono_feature_vectors"</span> <span class="ow">in</span> <span class="n">batch</span><span class="o">.</span><span class="n">colnames</span><span class="p">:</span>
-            <span class="n">features</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">mono_feature_vectors</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float32</span><span class="p">)</span>
+            <span class="n">features</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">from_numpy</span><span class="p">(</span><span class="n">_to_float32_array</span><span class="p">(</span><span class="n">mono_feature_vectors</span><span class="p">))</span>
         <span class="k">if</span> <span class="s2">"stereo_feature_vectors"</span> <span class="ow">in</span> <span class="n">batch</span><span class="o">.</span><span class="n">colnames</span><span class="p">:</span>
-            <span class="n">features</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">(</span>
-                <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">stereo_feature_vectors</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float32</span>
-            <span class="p">)</span>
+            <span class="n">features</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">from_numpy</span><span class="p">(</span><span class="n">_to_float32_array</span><span class="p">(</span><span class="n">stereo_feature_vectors</span><span class="p">))</span>
 
         <span class="k">return</span> <span class="n">features</span><span class="p">,</span> <span class="n">labels</span></div>
 
@@ -808,7 +815,7 @@
 
   <p class="copyright">
     
-      © Copyright CTLearn devs.  Last updated 26 Nov 2026 16:33.
+      © Copyright CTLearn devs.  Last updated 01 Dec 2026 11:08.
       <br/>
     
   </p>

@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Change Log &#8212; ctlearn 0.11.2.dev5+gab3e70b7c documentation</title>
+    <title>Change Log &#8212; ctlearn 0.11.2.dev8+ga8d8a3042 documentation</title>
   
   
   
@@ -45,7 +45,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="_static/documentation_options.js?v=02502e8b"></script>
+    <script src="_static/documentation_options.js?v=bdd77e88"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/sg-tags.js?v=d80f6fa4"></script>
@@ -66,7 +66,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.11.2.dev5+gab3e70b7c" />
+  <meta name="docsearch:version" content="0.11.2.dev8+ga8d8a3042" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -143,8 +143,8 @@
     
     
     
-    <img src="_static/ctlearn_logo_transparent.png" class="logo__image only-dark" alt="ctlearn 0.11.2.dev5+gab3e70b7c documentation - Home"/>
-    <img src="_static/ctlearn_logo_transparent.png" class="logo__image only-light pst-js-only" alt="ctlearn 0.11.2.dev5+gab3e70b7c documentation - Home"/>
+    <img src="_static/ctlearn_logo_transparent.png" class="logo__image only-dark" alt="ctlearn 0.11.2.dev8+ga8d8a3042 documentation - Home"/>
+    <img src="_static/ctlearn_logo_transparent.png" class="logo__image only-light pst-js-only" alt="ctlearn 0.11.2.dev8+ga8d8a3042 documentation - Home"/>
   
   
 </a></div>
@@ -492,8 +492,8 @@
                   
   <section id="change-log">
 <h1>Change Log<a class="headerlink" href="#change-log" title="Link to this heading">#</a></h1>
-<section id="ctlearn-0-11-2-dev5-gab3e70b7c-2026-11-26">
-<h2>ctlearn 0.11.2.dev5+gab3e70b7c (2026-11-26)<a class="headerlink" href="#ctlearn-0-11-2-dev5-gab3e70b7c-2026-11-26" title="Link to this heading">#</a></h2>
+<section id="ctlearn-0-11-2-dev8-ga8d8a3042-2026-12-01">
+<h2>ctlearn 0.11.2.dev8+ga8d8a3042 (2026-12-01)<a class="headerlink" href="#ctlearn-0-11-2-dev8-ga8d8a3042-2026-12-01" title="Link to this heading">#</a></h2>
 <section id="api-changes">
 <h3>API Changes<a class="headerlink" href="#api-changes" title="Link to this heading">#</a></h3>
 </section>
@@ -501,6 +501,7 @@
 <h3>Bug Fixes<a class="headerlink" href="#bug-fixes" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p>Fixed Keras prediction layer to correctly handle last batch predictions and prevent spurious 0.0 values. Additionally fixed table row misalignment when combining prediction tables. [<a class="reference external" href="https://github.com/ctlearn-project/ctlearn/pull/333">#333</a>]</p></li>
+<li><p>Fixed stereo signal and background events with the same <code class="docutils literal notranslate"><span class="pre">obs_id</span></code> and <code class="docutils literal notranslate"><span class="pre">event_id</span></code> being merged into one example. The stereo batches are now grouped by <code class="docutils literal notranslate"><span class="pre">file_index</span></code> in addition to <code class="docutils literal notranslate"><span class="pre">obs_id</span></code> and <code class="docutils literal notranslate"><span class="pre">event_id</span></code> in both the Keras and the PyTorch data loaders. [<a class="reference external" href="https://github.com/ctlearn-project/ctlearn/pull/334">#334</a>]</p></li>
 </ul>
 </section>
 <section id="data-model-changes">
@@ -514,6 +515,9 @@
 </section>
 <section id="refactoring-and-optimization">
 <h3>Refactoring and Optimization<a class="headerlink" href="#refactoring-and-optimization" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p>Reduced the CPU usage of the PyTorch stereo data loading: the <code class="docutils literal notranslate"><span class="pre">DataLoader</span></code> now requests whole batches from the <code class="docutils literal notranslate"><span class="pre">DLDataReader</span></code> instead of single events, and the batch tensors are created with <code class="docutils literal notranslate"><span class="pre">torch.from_numpy</span></code> to avoid a multi-threaded copy that occupied all CPU cores. [<a class="reference external" href="https://github.com/ctlearn-project/ctlearn/pull/334">#334</a>]</p></li>
+</ul>
 </section>
 </section>
 <section id="ctlearn-v0-11-1-2026-11-20">
@@ -643,7 +647,7 @@ deploys the generated HTML to GitHub Pages on pushes to <code class="docutils li
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ctlearn-0-11-2-dev5-gab3e70b7c-2026-11-26">ctlearn 0.11.2.dev5+gab3e70b7c (2026-11-26)</a><ul class="nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ctlearn-0-11-2-dev8-ga8d8a3042-2026-12-01">ctlearn 0.11.2.dev8+ga8d8a3042 (2026-12-01)</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#api-changes">API Changes</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#bug-fixes">Bug Fixes</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#data-model-changes">Data Model Changes</a></li>
@@ -707,7 +711,7 @@ deploys the generated HTML to GitHub Pages on pushes to <code class="docutils li
 
   <p class="copyright">
     
-      © Copyright CTLearn devs.  Last updated 26 Nov 2026 16:33.
+      © Copyright CTLearn devs.  Last updated 01 Dec 2026 11:08.
       <br/>
     
   </p>

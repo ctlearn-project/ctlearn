@@ -6,7 +6,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ctlearn.core.keras.sequence &#8212; ctlearn 0.11.2.dev5+gab3e70b7c documentation</title>
+    <title>ctlearn.core.keras.sequence &#8212; ctlearn 0.11.2.dev8+ga8d8a3042 documentation</title>
   
   
   
@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../../../_static/documentation_options.js?v=02502e8b"></script>
+    <script src="../../../../_static/documentation_options.js?v=bdd77e88"></script>
     <script src="../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -64,7 +64,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.11.2.dev5+gab3e70b7c" />
+  <meta name="docsearch:version" content="0.11.2.dev8+ga8d8a3042" />
   
     
     <script src="../../../../_static/searchtools.js"></script>
@@ -141,8 +141,8 @@
     
     
     
-    <img src="../../../../_static/ctlearn_logo_transparent.png" class="logo__image only-dark" alt="ctlearn 0.11.2.dev5+gab3e70b7c documentation - Home"/>
-    <img src="../../../../_static/ctlearn_logo_transparent.png" class="logo__image only-light pst-js-only" alt="ctlearn 0.11.2.dev5+gab3e70b7c documentation - Home"/>
+    <img src="../../../../_static/ctlearn_logo_transparent.png" class="logo__image only-dark" alt="ctlearn 0.11.2.dev8+ga8d8a3042 documentation - Home"/>
+    <img src="../../../../_static/ctlearn_logo_transparent.png" class="logo__image only-light pst-js-only" alt="ctlearn 0.11.2.dev8+ga8d8a3042 documentation - Home"/>
   
   
 </a></div>
@@ -495,8 +495,9 @@
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"KerasSequence"</span><span class="p">]</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">dl1_data_handler.reader</span><span class="w"> </span><span class="kn">import</span> <span class="n">ProcessType</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">keras.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">Sequence</span><span class="p">,</span> <span class="n">to_categorical</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">ctlearn.core.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_stereo_group_keys</span>
 
 
 <div class="viewcode-block" id="KerasSequence">
@@ -730,12 +731,9 @@
 <span class="sd">            A tuple containing the input data as features and the corresponding labels.</span>
 <span class="sd">        """</span>
         <span class="n">labels</span> <span class="o">=</span> <span class="p">{}</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">DLDataReader</span><span class="o">.</span><span class="n">process_type</span> <span class="o">==</span> <span class="n">ProcessType</span><span class="o">.</span><span class="n">Simulation</span><span class="p">:</span>
-            <span class="n">batch_grouped</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">group_by</span><span class="p">(</span>
-                <span class="p">[</span><span class="s2">"obs_id"</span><span class="p">,</span> <span class="s2">"event_id"</span><span class="p">,</span> <span class="s2">"tel_type_id"</span><span class="p">,</span> <span class="s2">"true_shower_primary_class"</span><span class="p">]</span>
-            <span class="p">)</span>
-        <span class="k">elif</span> <span class="bp">self</span><span class="o">.</span><span class="n">DLDataReader</span><span class="o">.</span><span class="n">process_type</span> <span class="o">==</span> <span class="n">ProcessType</span><span class="o">.</span><span class="n">Observation</span><span class="p">:</span>
-            <span class="n">batch_grouped</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">group_by</span><span class="p">([</span><span class="s2">"obs_id"</span><span class="p">,</span> <span class="s2">"event_id"</span><span class="p">,</span> <span class="s2">"tel_type_id"</span><span class="p">])</span>
+        <span class="n">batch_grouped</span> <span class="o">=</span> <span class="n">batch</span><span class="o">.</span><span class="n">group_by</span><span class="p">(</span>
+            <span class="n">get_stereo_group_keys</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">DLDataReader</span><span class="o">.</span><span class="n">process_type</span><span class="p">)</span>
+        <span class="p">)</span>
         <span class="n">features</span><span class="p">,</span> <span class="n">mono_feature_vectors</span><span class="p">,</span> <span class="n">stereo_feature_vectors</span> <span class="o">=</span> <span class="p">[],</span> <span class="p">[],</span> <span class="p">[]</span>
         <span class="n">true_shower_primary_class</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="n">log_true_energy</span> <span class="o">=</span> <span class="p">[]</span>
@@ -865,7 +863,7 @@
 
   <p class="copyright">
     
-      © Copyright CTLearn devs.  Last updated 26 Nov 2026 16:33.
+      © Copyright CTLearn devs.  Last updated 01 Dec 2026 11:08.
       <br/>
     
   </p>
