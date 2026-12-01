@@ -36,6 +36,14 @@ TRAINING_TOOLS = {"Keras": TrainCTLearnKerasModel, "PyTorch": TrainCTLearnPyTorc
 MODEL_FILE_FORMATS = {"Keras": "keras", "PyTorch": "pth"}
 
 
+@pytest.fixture(scope="session", autouse=True)
+def enable_ctapipe_test_data_server():
+    """Enable ctapipe's test-data service only for the test session."""
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setenv("CTAPIPE_ENABLE_TEST_DATA_SERVER", "1")
+        yield
+
+
 @pytest.fixture(scope="session")
 def gamma_simtel_path(tmp_path_factory):
     root_tmp_dir = tmp_path_factory.getbasetemp().parent
