@@ -8,7 +8,6 @@ __all__ = [
 
 import atexit
 import uuid
-import warnings
 
 import numpy as np
 import tables
@@ -21,6 +20,7 @@ from astropy.table import (
     vstack,
 )
 from astropy.time import Time
+from ctao_datamodel.models.dataproducts import Software
 from ctapipe.coordinates import CameraFrame, NominalFrame
 from ctapipe.core import Tool
 from ctapipe.core.tool import ToolConfigurationError
@@ -37,7 +37,9 @@ from ctapipe.instrument import SubarrayDescription
 from ctapipe.io import HDF5Merger, read_table, write_table
 from ctapipe.io.datalevels import DataLevel
 from ctapipe.io.hdf5dataformat import (
+    DL0_SUBARRAY_TRIGGER_TABLE,
     DL0_TEL_POINTING_GROUP,
+    DL0_TEL_TRIGGER_TABLE,
     DL1_SUBARRAY_POINTING_GROUP,
     DL1_SUBARRAY_TRIGGER_TABLE,
     DL1_TEL_CALIBRATION_GROUP,
@@ -58,27 +60,13 @@ from ctapipe.io.hdf5dataformat import (
     SIMULATION_PARAMETERS_GROUP,
     SIMULATION_SHOWER_TABLE,
 )
-
-# TODO: Bump minimum ctapipe version to v0.33.0. Clean up imports!
-try:
-    from ctapipe.io.hdf5dataformat import (
-        DL0_SUBARRAY_TRIGGER_TABLE,
-        DL0_TEL_TRIGGER_TABLE,
-    )
-except ImportError:
-    DL0_SUBARRAY_TRIGGER_TABLE = "/dl0/event/subarray/trigger"
-    DL0_TEL_TRIGGER_TABLE = "/dl0/event/telescope/trigger"
-try:
-    from ctao_datamodel.models.dataproducts import Software
-    from ctapipe.io.metadata import (
-        read_ctao_metadata,
-        to_ctao_data_level,
-        write_product_metadata_hdf5,
-    )
-except ImportError:
-    read_ctao_metadata = None
+from ctapipe.io.metadata import (
+    read_ctao_metadata,
+    to_ctao_data_level,
+    write_product_metadata_hdf5,
+)
 from ctapipe.monitoring.interpolation import PointingInterpolator
-from dl1_data_handler.reader import (
+from dl1_data_handler.io.reader.base import (
     LST_EPOCH,
     DLDataReader,
     ProcessType,
@@ -509,12 +497,8 @@ class PredictCTLearnModel(Tool):
         This method writes provenance data (such as configuration and execution context)
         to the output file, finalizes tables, and ensures all file handlers are safely closed.
         """
-        # TODO: Bump minimum ctapipe version to v0.33.0. Clean up here!
         # Overwrite CTAO reference metadata to the output file
-        if read_ctao_metadata is not None:
-            self._overwrite_meta()
-        else:
-            self._overwrite_meta_oldctapipe()
+        self._overwrite_meta()
         self.log.info("Tool is shutting down")
 
     def _overwrite_meta(self):
@@ -542,33 +526,6 @@ class PredictCTLearnModel(Tool):
                 h5file=h5_file,
                 remove_legacy=True,
             )
-
-    def _overwrite_meta_oldctapipe(self):
-        """Overwrite CTAO metadata in the output file when ctapipe <= v0.32.0."""
-        # TODO: Bump minimum ctapipe version to v0.33.0. Remove this function!
-        # Note: Since we are using the merger in the setup to copy the data the created
-        # output file follows the old metadata since we have <= v0.32.0 installed.
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", tables.NaturalNameWarning)
-            with tables.open_file(self.output_path, mode="r+") as h5_file:
-                # Update CTA Activity metadata
-                h5_file.root._v_attrs["CTA ACTIVITY NAME"] = self.name
-                h5_file.root._v_attrs["CTA ACTIVITY ID"] = str(uuid.uuid4())
-                h5_file.root._v_attrs["CTA ACTIVITY SOFTWARE NAME"] = "ctlearn"
-                h5_file.root._v_attrs["CTA ACTIVITY SOFTWARE VERSION"] = ctlearn_version
-                h5_file.root._v_attrs["CTA ACTIVITY START TIME"] = (
-                    self.activity_start_time.iso
-                )
-                h5_file.root._v_attrs["CTA ACTIVITY STOP TIME"] = Time.now().iso
-                # Update CTA Product metadata
-                h5_file.root._v_attrs["CTA PRODUCT DATA LEVELS"] = ",".join(
-                    level.name for level in self._get_data_levels(h5_file)
-                )
-                h5_file.root._v_attrs["CTA PRODUCT CREATION TIME"] = (
-                    self.activity_start_time.iso
-                )
-                h5_file.root._v_attrs["CTA PRODUCT ID"] = str(uuid.uuid4())
-                h5_file.flush()
 
     def _get_data_levels(self, h5file) -> list[DataLevel]:
         """Get the data levels present in the HDF5 file."""

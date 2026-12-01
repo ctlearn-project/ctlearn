@@ -5,8 +5,8 @@ sphinx-changelog
 sphinx-design
 # Dependencies for autodoc and the executable Sphinx-Gallery tutorials.
 # The Sphinx autodoc configuration mocks the heavy ML frameworks.
-ctapipe>=0.29
-dl1_data_handler>=0.14.13,<0.15.0
+ctapipe>=0.33
+dl1_data_handler>=0.15
 matplotlib
 ctaplot
 scikit-learn
