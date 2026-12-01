@@ -23,7 +23,6 @@ outputs:
       type: enum
       symbols: [mono, stereo]
   waveforms: boolean
-  write_dl1_images: boolean
 expression: |
   ${
     if (inputs.waveforms && inputs.mode !== "mono") {
@@ -31,7 +30,6 @@ expression: |
     }
     return {
       mode: inputs.mode,
-      waveforms: inputs.waveforms,
-      write_dl1_images: !inputs.waveforms
+      waveforms: inputs.waveforms
     };
   }

@@ -8,8 +8,8 @@ doc: |
   using trained CTLearn models. The DL1 and DL2 files and both provenance
   logs are returned. The prediction configuration must match the models and
   the data produced by the processing configuration. Set ``waveforms`` to
-  process R1 waveforms instead of DL1 images; this requires mono mode and a
-  waveform reader in the prediction configuration.
+  also process R1 waveforms (the DL1 images are always written); this requires
+  mono mode and a waveform reader in the prediction configuration.
 requirements:
   StepInputExpressionRequirement: {}
   InlineJavascriptRequirement: {}
@@ -23,7 +23,7 @@ inputs:
   waveforms:
     type: boolean
     default: false
-    doc: Store and use R1 waveforms instead of DL1 images; mono mode only.
+    doc: Also store and use R1 waveforms; DL1 images are always written. Mono mode only.
   mode:
     type:
       type: enum
@@ -76,13 +76,12 @@ steps:
     in:
       mode: mode
       waveforms: waveforms
-    out: [mode, waveforms, write_dl1_images]
+    out: [mode, waveforms]
   dl0_to_dl1:
     run: process_dl0_dl1.cwl
     in:
       dl0: dl0
       processing_config: processing_config
-      write_dl1_images: check/write_dl1_images
       write_r1_waveforms: check/waveforms
       dl1_filename: dl1_filename
     out: [dl1, provenance_log]

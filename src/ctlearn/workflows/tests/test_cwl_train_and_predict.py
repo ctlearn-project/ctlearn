@@ -501,7 +501,7 @@ def test_train_and_predict_waveforms_mono(
             path = Path(url2pathname(urlparse(item["location"]).path))
             with tables.open_file(path) as file:
                 assert R1_TEL_GROUP in file.root
-                assert DL1_TEL_IMAGES_GROUP not in file.root
+                assert DL1_TEL_IMAGES_GROUP in file.root
     path = Path(url2pathname(urlparse(outputs["test_dl2"][0]["location"]).path))
     with TableLoader(path, pointing=True, focal_length_choice="EQUIVALENT") as loader:
         events = loader.read_subarray_events(start=0, stop=2, dl2=True)
@@ -518,19 +518,15 @@ def test_train_and_predict_waveforms_mono(
 
 @pytest.mark.cwl_workflow
 @pytest.mark.parametrize(
-    ("mode", "waveforms", "images"),
-    [("mono", True, False), ("mono", False, True), ("stereo", False, True)],
+    ("mode", "waveforms"),
+    [("mono", True), ("mono", False), ("stereo", False)],
 )
-def test_validate_data_mode(tmp_path, mode, waveforms, images):
+def test_validate_data_mode(tmp_path, mode, waveforms):
     workflow = files("ctlearn").joinpath("workflows", "validate_data_mode.cwl")
     _, outputs = run_cwl_workflow(
         tmp_path, workflow, {"mode": mode, "waveforms": waveforms}
     )
-    assert outputs == {
-        "mode": mode,
-        "waveforms": waveforms,
-        "write_dl1_images": images,
-    }
+    assert outputs == {"mode": mode, "waveforms": waveforms}
 
 
 @pytest.mark.cwl_workflow
