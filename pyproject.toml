@@ -29,9 +29,9 @@ classifiers = [
 requires-python = ">=3.12"
 dependencies = [
     "astropy",
-    "ctapipe>=0.29",
+    "ctapipe>=0.33",
     "cwltool",
-    "dl1_data_handler>=0.14.13,<0.15.0",
+    "dl1_data_handler>=0.15",
     "numba",
     "numpy",
     "pandas",

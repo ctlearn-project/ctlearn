@@ -24,7 +24,7 @@ from ctapipe.core.traits import (
     Unicode,
     classes_with_traits,
 )
-from dl1_data_handler.reader import DLDataReader
+from dl1_data_handler.io.reader.base import DLDataReader
 
 from ctlearn import __version__ as ctlearn_version
 from ctlearn.core.model import CTLearnModel

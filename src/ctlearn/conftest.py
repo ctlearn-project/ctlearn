@@ -15,29 +15,18 @@ from ctapipe.core import run_tool
 from ctapipe.io import read_table, write_table
 from ctapipe.io.hdf5dataformat import (
     DL0_TEL_POINTING_GROUP,
+    DL0_TEL_TRIGGER_TABLE,
     DL1_TEL_TRIGGER_TABLE,
     FIXED_POINTING_GROUP,
     SIMULATION_GROUP,
     SIMULATION_RUN_TABLE,
 )
-from filelock import FileLock
-from traitlets.config.loader import Config
-
-# TODO: Bump minimum ctapipe version to v0.33.0. Clean up imports!
-try:
-    from ctapipe.io.hdf5dataformat import DL0_TEL_TRIGGER_TABLE
-except ImportError:
-    DL0_TEL_TRIGGER_TABLE = "/dl0/event/telescope/trigger"
-try:
-    from ctapipe.io.metadata import ProductMetadata as _ProductMetadata
-except ImportError:
-    _ProductMetadata = None
-try:
-    from ctapipe.io.metadata import read_ctao_metadata, write_product_metadata_hdf5
-except ImportError:
-    read_ctao_metadata = None
+from ctapipe.io.metadata import ProductMetadata as _ProductMetadata
+from ctapipe.io.metadata import read_ctao_metadata, write_product_metadata_hdf5
 from ctapipe.tools.process import ProcessorTool
 from ctapipe.utils import get_dataset_path
+from filelock import FileLock
+from traitlets.config.loader import Config
 
 from ctlearn.tools.keras.train_model import TrainCTLearnKerasModel
 from ctlearn.tools.pytorch.train_model import TrainCTLearnPyTorchModel
@@ -216,16 +205,8 @@ def dl1_obs_mock_file(dl1_tmp_path, dl1_gamma_file):
     output = dl1_tmp_path / "dl1_obs_mock_file.dl1.h5"
     shutil.copy(dl1_gamma_file, output)
     # Read the trigger table to get the unique telescope IDs and their pointing information
-    # TODO: Bump minimum ctapipe version to v0.33.0. Clean up here!
-    with tables.open_file(output, mode="r") as h5_file:
-        file_attrs = h5_file.root._v_attrs
-        if "data.type" in file_attrs:
-            data_format_version = file_attrs["model.version"]
-        elif "CTA PROCESS TYPE" in file_attrs:
-            data_format_version = file_attrs["CTA PRODUCT DATA MODEL VERSION"]
-        else:
-            raise IOError("Unsupported or missing reference metadata")
-    if int(data_format_version.split(".")[0].replace("v", "")) >= 8:
+    ctao_metadata = read_ctao_metadata(output)
+    if int(ctao_metadata.model.version.split(".")[0].replace("v", "")) >= 8:
         trigger_table = read_table(dl1_gamma_file, path=DL0_TEL_TRIGGER_TABLE)
     else:
         trigger_table = read_table(dl1_gamma_file, path=DL1_TEL_TRIGGER_TABLE)
@@ -252,29 +233,16 @@ def dl1_obs_mock_file(dl1_tmp_path, dl1_gamma_file):
             f"{DL0_TEL_POINTING_GROUP}/tel_{tel_id:03d}",
         )
     # Modify the file to mimic an observation file
-    # TODO: Bump minimum ctapipe version to v0.33.0. Clean up here!
-    if read_ctao_metadata is not None:
-        ctao_metadata = read_ctao_metadata(output)
-        ctao_metadata.data.type = "Observation"
-        with tables.open_file(output, mode="r+") as h5_file:
-            write_product_metadata_hdf5(
-                product=ctao_metadata,
-                h5file=h5_file,
-                remove_legacy=True,
-            )
+    ctao_metadata.data.type = "Observation"
+    with tables.open_file(output, mode="r+") as h5_file:
+        write_product_metadata_hdf5(
+            product=ctao_metadata,
+            h5file=h5_file,
+            remove_legacy=True,
+        )
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", tables.NaturalNameWarning)
         with tables.open_file(output, mode="r+") as h5_file:
-            # TODO: Bump minimum ctapipe version to v0.33.0. Clean up here!
-            if read_ctao_metadata is None:
-                # Update CTA Activity metadata to mimic an observation file
-                if "data.type" in h5_file.root._v_attrs:
-                    h5_file.root._v_attrs["data.type"] = "Observation"
-                elif "CTA PROCESS TYPE" in h5_file.root._v_attrs:
-                    h5_file.root._v_attrs["CTA PROCESS TYPE"] = "Observation"
-                else:
-                    raise IOError("Unsupported or missing reference metadata")
-                h5_file.flush()
             # Remove simulation-related group to mimic an observation file
             pointing_group = FIXED_POINTING_GROUP.rsplit("/", maxsplit=1)[0]
             simulation_run_group = SIMULATION_RUN_TABLE.rsplit("/", maxsplit=1)[0]
