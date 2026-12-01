@@ -2,7 +2,7 @@
 
 __all__ = ["get_stereo_group_keys"]
 
-from dl1_data_handler.reader import ProcessType
+from dl1_data_handler.io.reader.base import ProcessType
 
 
 def get_stereo_group_keys(process_type):
