@@ -74,6 +74,8 @@ jobs:
 
       - name: Download ctapipe test data
         if: steps.cache-ctapipe.outputs.cache-hit != 'true'
+        env:
+          CTAPIPE_ENABLE_TEST_DATA_SERVER: "1"
         run: |
           python -c "from ctapipe.utils import get_dataset_path; get_dataset_path('gamma_test_large.simtel.gz'); get_dataset_path('proton_20deg_0deg_run4___cta-prod5-paranal_desert-2147m-Paranal-dark-100evts.simtel.zst')"
 
