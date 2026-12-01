@@ -366,7 +366,7 @@ def ctlearn_trained_r1_mono_models(r1_gamma_file, r1_proton_file, tmp_path_facto
                 [
                     f"--background={background_dir}",
                     "--pattern-background=*.r1.h5",
-                    "--DLWaveformReader.enforce_subarray_equality=False",
+                    "--DLWaveformReader.subarray_check=telescopes",
                 ]
             )
 
@@ -456,7 +456,7 @@ def ctlearn_trained_dl1_mono_models(dl1_gamma_file, dl1_proton_file, tmp_path_fa
                     [
                         f"--background={background_dir}",
                         "--pattern-background=*.dl1.h5",
-                        "--DLImageReader.enforce_subarray_equality=False",
+                        "--DLImageReader.subarray_check=telescopes",
                         f"--DLImageReader.image_mapper_type={image_mapper_types[telescope_type]}",
                     ]
                 )
@@ -541,7 +541,7 @@ def ctlearn_trained_dl1_stereo_models(
                 [
                     f"--background={background_dir}",
                     "--pattern-background=*.dl1.h5",
-                    "--DLImageReader.enforce_subarray_equality=False",
+                    "--DLImageReader.subarray_check=telescopes",
                 ]
             )
 
