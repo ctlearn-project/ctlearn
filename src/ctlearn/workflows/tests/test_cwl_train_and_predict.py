@@ -11,7 +11,9 @@ from urllib.request import url2pathname
 
 import numpy as np
 import pytest
+import tables
 from ctapipe.io import TableLoader
+from ctapipe.io.hdf5dataformat import DL1_TEL_IMAGES_GROUP, R1_TEL_GROUP
 
 from ctlearn.workflows.tests.utils import run_cwl_workflow
 
@@ -422,3 +424,134 @@ def test_train_and_predict(
             ):
                 assert column in events.colnames
                 assert np.isfinite(events[column][0])
+
+
+@pytest.mark.cwl_workflow
+@pytest.mark.parametrize("framework", ["keras", "pytorch"])
+def test_train_and_predict_waveforms_mono(
+    tmp_path, gamma_simtel_path, proton_simtel_path, framework
+):
+    """Process, merge, train and predict from waveforms in mono mode."""
+    process_config = {
+        "SimTelEventSource": {
+            "focal_length_choice": "EQUIVALENT",
+            "allowed_tels": [1, 2],
+        },
+        "ProductMetadata": {"instance": {"site_id": "CTAO-South"}},
+    }
+    reader = {
+        "sequence_length": 5,
+        "focal_length_choice": "EQUIVALENT",
+        "subarray_check": "telescopes",
+    }
+    train_config = {
+        "TrainCTLearnModel": {
+            "model_type": "SingleCNN",
+            "n_epochs": 1,
+            "batch_size": 2,
+            "dl1dh_reader_type": "DLWaveformReader",
+        },
+        "DLWaveformReader": reader,
+        "TableQualityQuery": {"quality_criteria": []},
+    }
+    predict_config = {
+        "PredictCTLearnModel": {
+            "batch_size": 2,
+            "dl1dh_reader_type": "DLWaveformReader",
+        },
+        "DLWaveformReader": {
+            "sequence_length": 5,
+            "focal_length_choice": "EQUIVALENT",
+        },
+        "TableQualityQuery": {"quality_criteria": []},
+    }
+
+    def config_file(name, config):
+        path = tmp_path / name
+        path.write_text(json.dumps(config), encoding="utf-8")
+        return {"class": "File", "path": str(path)}
+
+    train = config_file("training.json", train_config)
+    gamma = {"class": "File", "path": str(gamma_simtel_path)}
+    proton = {"class": "File", "path": str(proton_simtel_path)}
+    job = {
+        "signal_training_dl0": [gamma],
+        "background_training_dl0": [proton],
+        "test_dl0": [gamma],
+        "processing_config": config_file("processing.json", process_config),
+        "waveforms": True,
+        "framework": framework,
+        "mode": "mono",
+        "type_training_config": [train],
+        "energy_training_config": [train],
+        "direction_training_config": [train],
+        "prediction_config_files": [config_file("prediction.json", predict_config)],
+    }
+    with as_file(files("ctlearn").joinpath("workflows")) as directory:
+        _, outputs = run_cwl_workflow(
+            tmp_path, directory / "workflow_train_and_predict.cwl", job
+        )
+
+    for key in ("type_model", "energy_model", "direction_model"):
+        assert outputs[key]["basename"].endswith(
+            ".keras" if framework == "keras" else ".pth"
+        )
+    for key in ("signal_dl1", "merged_signal_dl1", "merged_background_dl1"):
+        for item in outputs[key]:
+            path = Path(url2pathname(urlparse(item["location"]).path))
+            with tables.open_file(path) as file:
+                assert R1_TEL_GROUP in file.root
+                assert DL1_TEL_IMAGES_GROUP not in file.root
+    path = Path(url2pathname(urlparse(outputs["test_dl2"][0]["location"]).path))
+    with TableLoader(path, pointing=True, focal_length_choice="EQUIVALENT") as loader:
+        events = loader.read_subarray_events(start=0, stop=2, dl2=True)
+        assert len(events) > 0
+        for column in (
+            "CTLearnClassifier_prediction",
+            "CTLearnRegressor_energy",
+            "CTLearnCameraReconstructor_alt",
+            "CTLearnCameraReconstructor_az",
+        ):
+            assert column in events.colnames
+            assert np.isfinite(events[column][0])
+
+
+@pytest.mark.cwl_workflow
+@pytest.mark.parametrize(
+    ("mode", "waveforms", "images"),
+    [("mono", True, False), ("mono", False, True), ("stereo", False, True)],
+)
+def test_validate_data_mode(tmp_path, mode, waveforms, images):
+    workflow = files("ctlearn").joinpath("workflows", "validate_data_mode.cwl")
+    _, outputs = run_cwl_workflow(
+        tmp_path, workflow, {"mode": mode, "waveforms": waveforms}
+    )
+    assert outputs == {
+        "mode": mode,
+        "waveforms": waveforms,
+        "write_dl1_images": images,
+    }
+
+
+@pytest.mark.cwl_workflow
+def test_validate_data_mode_rejects_stereo_waveforms(tmp_path):
+    job = tmp_path / "job.json"
+    job.write_text(json.dumps({"mode": "stereo", "waveforms": True}))
+    with as_file(
+        files("ctlearn").joinpath("workflows", "validate_data_mode.cwl")
+    ) as tool:
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "cwltool.main",
+                "--no-container",
+                str(tool),
+                str(job),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    assert result.returncode != 0
+    assert "R1 waveforms are only supported in mono mode" in result.stderr

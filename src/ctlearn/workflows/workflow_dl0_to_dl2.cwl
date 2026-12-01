@@ -7,7 +7,12 @@ doc: |
   Process a single input file to DL1 using ctapipe-process, then predict DL2
   using trained CTLearn models. The DL1 and DL2 files and both provenance
   logs are returned. The prediction configuration must match the models and
-  the data produced by the processing configuration.
+  the data produced by the processing configuration. Set ``waveforms`` to
+  process R1 waveforms instead of DL1 images; this requires mono mode and a
+  waveform reader in the prediction configuration.
+requirements:
+  StepInputExpressionRequirement: {}
+  InlineJavascriptRequirement: {}
 inputs:
   dl0:
     type: File
@@ -15,6 +20,10 @@ inputs:
   processing_config:
     type: File?
     doc: Configuration for ctapipe-process.
+  waveforms:
+    type: boolean
+    default: false
+    doc: Store and use R1 waveforms instead of DL1 images; mono mode only.
   mode:
     type:
       type: enum
@@ -62,18 +71,26 @@ outputs:
     doc: CTLearn prediction provenance log.
     outputSource: dl1_to_dl2/provenance_log
 steps:
+  check:
+    run: validate_data_mode.cwl
+    in:
+      mode: mode
+      waveforms: waveforms
+    out: [mode, waveforms, write_dl1_images]
   dl0_to_dl1:
     run: process_dl0_dl1.cwl
     in:
       dl0: dl0
       processing_config: processing_config
+      write_dl1_images: check/write_dl1_images
+      write_r1_waveforms: check/waveforms
       dl1_filename: dl1_filename
     out: [dl1, provenance_log]
   dl1_to_dl2:
     run: predict_ctlearn_models.cwl
     in:
       input_file: dl0_to_dl1/dl1
-      mode: mode
+      mode: check/mode
       config_files: prediction_config_files
       type_model: type_model
       energy_model: energy_model

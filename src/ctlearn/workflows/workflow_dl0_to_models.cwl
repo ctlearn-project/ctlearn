@@ -7,7 +7,9 @@ doc: |
   Process signal and background training data from DL0 to DL1, merge each class
   separately, and train classification, energy and direction models. Mono uses
   camera direction; stereo uses sky direction. Signal is used for all three
-  models; background is used for classification only.
+  models; background is used for classification only. Set ``waveforms`` to
+  train on R1 waveforms instead of DL1 images; this requires mono mode and the
+  waveform reader in the training configurations.
 requirements:
   SubworkflowFeatureRequirement: {}
   StepInputExpressionRequirement: {}
@@ -22,6 +24,10 @@ inputs:
   processing_config:
     type: File?
     doc: ctapipe-process configuration.
+  waveforms:
+    type: boolean
+    default: false
+    doc: Train on R1 waveforms instead of DL1 images; mono mode only.
   merge_config:
     type: File?
     doc: Optional ctapipe-merge configuration for training inputs.
@@ -110,6 +116,12 @@ outputs:
     type: File?
     outputSource: train_direction/provenance_log
 steps:
+  check:
+    run: validate_data_mode.cwl
+    in:
+      mode: mode
+      waveforms: waveforms
+    out: [mode, waveforms]
   signal:
     run: workflow_process_and_merge.cwl
     in:
@@ -117,6 +129,7 @@ steps:
       prefix:
         default: signal
       processing_config: processing_config
+      waveforms: check/waveforms
       merge_config: merge_config
       merge_strategy: merge_strategy
       max_files_per_merge: max_files_per_merge
@@ -128,6 +141,7 @@ steps:
       prefix:
         default: background
       processing_config: processing_config
+      waveforms: check/waveforms
       merge_config: merge_config
       merge_strategy: merge_strategy
       max_files_per_merge: max_files_per_merge
@@ -186,7 +200,7 @@ steps:
         default: ["*.dl1.h5"]
       config_files: direction_training_config
       reconstruction_task:
-        source: mode
+        source: check/mode
         valueFrom: '$(self === "mono" ? "cameradirection" : "skydirection")'
       output_directory:
         default: direction_training

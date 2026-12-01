@@ -4,13 +4,16 @@ cwlVersion: v1.2
 class: CommandLineTool
 label: Process DL0 to DL1
 doc: |
-  Process a single input file with ctapipe-process, writing the DL1 images
-  and parameters needed for CTLearn prediction.
+  Process a single input file with ctapipe-process, writing the DL1 parameters
+  and, by default, the DL1 images needed for CTLearn image-based prediction.
+  Set ``write_r1_waveforms`` to store R1 waveforms for CTLearn's waveform
+  reader instead; the image output can then be disabled.
 baseCommand:
   - ctapipe-process
   - --DataWriter.write_dl2=False
-  - --DataWriter.write_dl1_images=True
   - --DataWriter.write_dl1_parameters=True
+requirements:
+  InlineJavascriptRequirement: {}
 inputs:
   dl0:
     type: File
@@ -22,6 +25,22 @@ inputs:
     doc: Configuration for ctapipe-process and its event source.
     inputBinding:
       prefix: --config
+  write_dl1_images:
+    type: boolean
+    default: true
+    doc: Store DL1 images, as required by CTLearn's image-based readers.
+    inputBinding:
+      prefix: --DataWriter.write_dl1_images=
+      separate: false
+      valueFrom: '$(self ? "True" : "False")'
+  write_r1_waveforms:
+    type: boolean
+    default: false
+    doc: Store R1 waveforms, as required by CTLearn's waveform reader.
+    inputBinding:
+      prefix: --DataWriter.write_r1_waveforms=
+      separate: false
+      valueFrom: '$(self ? "True" : "False")'
   dl1_filename:
     type: string
     default: intermediate.dl1.h5
