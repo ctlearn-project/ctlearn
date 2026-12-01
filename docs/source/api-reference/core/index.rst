@@ -27,9 +27,3 @@ Reference/API
 
 .. automodapi:: ctlearn.core.pytorch.attention
    :no-inheritance-diagram:
-
-.. automodapi:: ctlearn.core.keras.sequence
-   :no-inheritance-diagram:
-
-.. automodapi:: ctlearn.core.pytorch.dataset
-   :no-inheritance-diagram:

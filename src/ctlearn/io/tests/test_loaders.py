@@ -3,8 +3,8 @@ from dl1_data_handler.io.reader.image import DLImageReader
 from torch.utils.data import DataLoader
 from traitlets.config.loader import Config
 
-from ctlearn.core.keras.sequence import KerasSequence
-from ctlearn.core.pytorch.dataset import PyTorchDataset
+from ctlearn.io.keras.sequence import KerasSequence
+from ctlearn.io.pytorch.dataset import PyTorchDataset
 
 
 @pytest.mark.parametrize(

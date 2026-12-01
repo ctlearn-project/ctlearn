@@ -18,7 +18,6 @@ __all__ = [
     "dual_squeeze_excite_block",
     "channel_squeeze_excite_block",
     "spatial_squeeze_excite_block",
-    "KerasSequence",
     "BasicBlock",
     "BottleneckBlock",
     "MultiFullyConnectedHead",
@@ -30,7 +29,6 @@ __all__ = [
     "DualSqueezeExciteBlock",
     "ChannelSqueezeExciteBlock",
     "SpatialSqueezeExciteBlock",
-    "PyTorchDataset",
 ]
 
 _LAZY_MODULES = {
@@ -56,7 +54,6 @@ _LAZY_MODULES = {
         ),
         ".keras.attention",
     ),
-    "KerasSequence": ".keras.sequence",
     **dict.fromkeys(
         (
             "BasicBlock",
@@ -78,7 +75,6 @@ _LAZY_MODULES = {
         ),
         ".pytorch.attention",
     ),
-    "PyTorchDataset": ".pytorch.dataset",
 }
 
 

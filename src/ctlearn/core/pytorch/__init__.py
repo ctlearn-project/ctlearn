@@ -7,7 +7,6 @@ from .attention import (
     DualSqueezeExciteBlock,
     SpatialSqueezeExciteBlock,
 )
-from .dataset import PyTorchDataset
 from .model import (
     BasicBlock,
     BottleneckBlock,
@@ -31,5 +30,4 @@ __all__ = [
     "DualSqueezeExciteBlock",
     "ChannelSqueezeExciteBlock",
     "SpatialSqueezeExciteBlock",
-    "PyTorchDataset",
 ]

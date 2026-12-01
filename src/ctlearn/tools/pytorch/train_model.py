@@ -21,7 +21,7 @@ from torch.utils.data import (
 from torch.utils.tensorboard import SummaryWriter
 
 from ctlearn.core.model import CTLearnModel
-from ctlearn.core.pytorch.dataset import PyTorchDataset
+from ctlearn.io.pytorch.dataset import PyTorchDataset
 from ctlearn.tools.train_model import TrainCTLearnModel
 from ctlearn.tools.utils import model_conv_backend, validate_conv_backend
 

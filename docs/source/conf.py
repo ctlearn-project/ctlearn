@@ -230,9 +230,11 @@ html_sidebars = {
     "developer-guide/*": [],
     "workflows/*": [],
     "api-reference/core/*": [],
+    "api-reference/io/*": [],
     "api-reference/tools/*": [],
     "api-reference/cwl/*": [],
     "api/ctlearn.core.*": [],
+    "api/ctlearn.io.*": [],
     "api/ctlearn.tools.*": [],
 }
 
