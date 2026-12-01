@@ -119,7 +119,7 @@ class PredictCTLearnModel(Tool):
     This class handles the prediction of the gammaness, energy and arrival direction from pixel-wise image
     or waveform data. It also supports the extraction of the feature vectors from the backbone submodel to
     store them in the output file. The input data is loaded from the input url using the
-    ``~dl1_data_handler.reader.DLDataReader`` and ``~ctlearn.core.keras.sequence.KerasSequence`` or
+    ``~dl1_data_handler.io.reader.base.DLDataReader`` and ``~ctlearn.core.keras.sequence.KerasSequence`` or
     ``~ctlearn.core.pytorch.dataset.PyTorchDataset``.
     The prediction is performed using the CTLearn models. The data is stored in the output file
     following the ctapipe DL2 data format. By default, waveforms and images are not copied to the DL2 output file
