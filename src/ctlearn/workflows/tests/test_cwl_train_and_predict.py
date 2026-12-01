@@ -18,6 +18,84 @@ from ctlearn.workflows.tests.utils import run_cwl_workflow
 
 
 @pytest.mark.cwl_workflow
+@pytest.mark.parametrize(
+    ("limit", "expected"),
+    [(None, [5]), (1, [1, 1, 1, 1, 1]), (2, [2, 2, 1]), (10, [5])],
+)
+def test_batch_training_data(tmp_path, limit, expected):
+    paths = []
+    for index in range(5):
+        path = tmp_path / f"{index}.h5"
+        path.touch()
+        paths.append({"class": "File", "path": str(path)})
+    job = {"input_files": paths, "max_files_per_merge": limit, "prefix": "signal"}
+    workflow = files("ctlearn").joinpath("workflows", "batch_training_data.cwl")
+    _, outputs = run_cwl_workflow(tmp_path, workflow, job)
+    assert [len(batch) for batch in outputs["batches"]] == expected
+    assert [item["basename"] for batch in outputs["batches"] for item in batch] == [
+        f"{index}.h5" for index in range(5)
+    ]
+    assert outputs["output_names"] == [
+        f"signal-merged-{index}.dl1.h5" for index in range(len(expected))
+    ]
+    assert outputs["provenance_names"] == [
+        f"signal-merge-{index}.provenance.log" for index in range(len(expected))
+    ]
+
+
+@pytest.mark.cwl_workflow
+def test_merge_dl1_multiple_observations(tmp_path, gamma_simtel_path):
+    inputs = []
+    counts = []
+    env = os.environ.copy()
+    env["PATH"] = f"{Path(sys.executable).parent}{os.pathsep}{env['PATH']}"
+    for obs_id in (1, 2):
+        output = tmp_path / f"gamma-{obs_id}.dl1.h5"
+        command = [
+            "ctapipe-process",
+            f"--input={gamma_simtel_path}",
+            f"--output={output}",
+            f"--SimTelEventSource.override_obs_id={obs_id}",
+            "--SimTelEventSource.focal_length_choice=EQUIVALENT",
+            "--DataWriter.write_dl1_images=True",
+        ]
+        if _ProductMetadata is not None:
+            command.append("--ProductMetadata.instance={'site_id':'CTAO-South'}")
+        subprocess.run(command, env=env, check=True, capture_output=True, text=True)
+        with TableLoader(output, focal_length_choice="EQUIVALENT") as loader:
+            counts.append(len(loader.read_subarray_events()))
+        inputs.append({"class": "File", "path": str(output)})
+    workflow = files("ctlearn").joinpath("workflows", "merge_dl1.cwl")
+    outdir, outputs = run_cwl_workflow(
+        tmp_path, workflow, {"input_files": inputs, "output_filename": "merged.dl1.h5"}
+    )
+    assert outputs["provenance_log"]["basename"] == "ctapipe-merge.provenance.log"
+    with TableLoader(
+        outdir / "merged.dl1.h5", focal_length_choice="EQUIVALENT"
+    ) as loader:
+        assert len(loader.read_subarray_events()) == sum(counts)
+
+    single_dir = tmp_path / "single"
+    single_dir.mkdir()
+    config = single_dir / "merge.json"
+    config.write_text(json.dumps({"HDF5Merger": {"true_images": False}}))
+    outdir, _ = run_cwl_workflow(
+        single_dir,
+        workflow,
+        {
+            "input_files": inputs[:1],
+            "output_filename": "single.dl1.h5",
+            "strategy": "events-single-ob",
+            "config": {"class": "File", "path": str(config)},
+        },
+    )
+    with TableLoader(
+        outdir / "single.dl1.h5", focal_length_choice="EQUIVALENT"
+    ) as loader:
+        assert len(loader.read_subarray_events()) == counts[0]
+
+
+@pytest.mark.cwl_workflow
 def test_prepare_training_data_handles_duplicate_filenames(tmp_path):
     """Files with identical basenames are staged separately without data loss."""
     first = tmp_path / "first"
@@ -58,6 +136,11 @@ def test_prepare_training_data_handles_duplicate_filenames(tmp_path):
             {"input_files": []},
             "Input dataset must not be empty",
         ),
+        (
+            "batch_training_data.cwl",
+            {"input_files": [], "prefix": "signal"},
+            "Training dataset must not be empty",
+        ),
     ],
 )
 def test_empty_datasets_fail(tmp_path, tool, job, message):
@@ -82,6 +165,41 @@ def test_empty_datasets_fail(tmp_path, tool, job, message):
         )
     assert result.returncode != 0
     assert message in result.stderr
+
+
+@pytest.mark.cwl_workflow
+@pytest.mark.parametrize("limit", [0, -1])
+def test_batch_training_data_rejects_nonpositive_limit(tmp_path, limit):
+    source = tmp_path / "input.h5"
+    source.touch()
+    job = tmp_path / "job.json"
+    job.write_text(
+        json.dumps(
+            {
+                "input_files": [{"class": "File", "path": str(source)}],
+                "max_files_per_merge": limit,
+                "prefix": "signal",
+            }
+        )
+    )
+    with as_file(
+        files("ctlearn").joinpath("workflows", "batch_training_data.cwl")
+    ) as tool:
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "cwltool.main",
+                "--no-container",
+                str(tool),
+                str(job),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    assert result.returncode != 0
+    assert "max_files_per_merge must be at least 1" in result.stderr
 
 
 @pytest.mark.cwl_workflow
@@ -164,11 +282,13 @@ def test_train_and_predict(
     proton = {"class": "File", "path": str(proton_simtel_path)}
     # These small fixtures are reused only to exercise the wiring, not to
     # measure model performance on independent test data.
+    chunked = framework == "pytorch" and mode == "mono"
     job = {
-        "signal_training_dl0": [gamma],
+        "signal_training_dl0": [gamma, gamma] if chunked else [gamma],
         "background_training_dl0": [proton],
         "test_dl0": [gamma, proton],
         "processing_config": process,
+        "max_files_per_merge": 1 if chunked else None,
         "framework": framework,
         "mode": mode,
         "type_training_config": [train],
@@ -190,13 +310,26 @@ def test_train_and_predict(
         assert outputs[key]["class"] == "Directory"
     for key in (
         "signal_dl1",
-        "background_dl1",
         "signal_processing_provenance",
+        "merged_signal_dl1",
+        "signal_merge_provenance",
+    ):
+        assert len(outputs[key]) == (2 if chunked else 1)
+    for key in (
+        "background_dl1",
         "background_processing_provenance",
+        "merged_background_dl1",
+        "background_merge_provenance",
     ):
         assert len(outputs[key]) == 1
     assert outputs["signal_dl1"][0]["basename"] == "signal-0.dl1.h5"
     assert outputs["background_dl1"][0]["basename"] == "background-0.dl1.h5"
+    assert outputs["merged_signal_dl1"][0]["basename"] == "signal-merged-0.dl1.h5"
+    if chunked:
+        assert outputs["merged_signal_dl1"][1]["basename"] == "signal-merged-1.dl1.h5"
+    assert (
+        outputs["merged_background_dl1"][0]["basename"] == "background-merged-0.dl1.h5"
+    )
     for key in (
         "test_dl1",
         "test_dl2",
