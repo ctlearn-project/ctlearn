@@ -228,6 +228,7 @@ html_sidebars = {
     "changelog": [],
     "api-reference/*": [],
     "developer-guide/*": [],
+    "workflows/*": [],
     "api-reference/core/*": [],
     "api-reference/tools/*": [],
     "api-reference/cwl/*": [],
