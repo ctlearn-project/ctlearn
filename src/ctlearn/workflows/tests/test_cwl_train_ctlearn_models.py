@@ -24,7 +24,7 @@ DL1_MONO_TRAINING_CONFIG = {
     "DLImageReader": {
         "focal_length_choice": "EQUIVALENT",
         "allowed_tels": [7, 13, 15, 16, 17, 19],
-        "check_subarray": "telescopes",
+        "subarray_check": "telescopes",
     },
 }
 
@@ -39,7 +39,7 @@ DL1_STEREO_TRAINING_CONFIG = {
         "mode": "stereo",
         "focal_length_choice": "EQUIVALENT",
         "allowed_tels": [7, 13, 15],
-        "check_subarray": "telescopes",
+        "subarray_check": "telescopes",
     },
     "TableQualityQuery": {"quality_criteria": []},
 }
