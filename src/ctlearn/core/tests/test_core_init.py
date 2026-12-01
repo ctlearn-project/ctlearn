@@ -20,7 +20,6 @@ import ctlearn.core as core
         ("dual_squeeze_excite_block", "ctlearn.core.keras.attention"),
         ("channel_squeeze_excite_block", "ctlearn.core.keras.attention"),
         ("spatial_squeeze_excite_block", "ctlearn.core.keras.attention"),
-        ("KerasSequence", "ctlearn.core.keras.sequence"),
         ("BasicBlock", "ctlearn.core.pytorch.model"),
         ("BottleneckBlock", "ctlearn.core.pytorch.model"),
         ("MultiFullyConnectedHead", "ctlearn.core.pytorch.model"),
@@ -31,7 +30,6 @@ import ctlearn.core as core
         ("DualSqueezeExciteBlock", "ctlearn.core.pytorch.attention"),
         ("ChannelSqueezeExciteBlock", "ctlearn.core.pytorch.attention"),
         ("SpatialSqueezeExciteBlock", "ctlearn.core.pytorch.attention"),
-        ("PyTorchDataset", "ctlearn.core.pytorch.dataset"),
     ],
 )
 def test_lazy_core_exports(name, module_name):

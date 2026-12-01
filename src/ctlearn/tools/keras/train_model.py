@@ -13,8 +13,8 @@ import tensorflow as tf
 from ctapipe.core.tool import ToolConfigurationError
 from ctapipe.core.traits import Path
 
-from ctlearn.core.keras.sequence import KerasSequence
 from ctlearn.core.model import CTLearnModel
+from ctlearn.io.keras.sequence import KerasSequence
 from ctlearn.tools.train_model import TrainCTLearnModel
 from ctlearn.tools.utils import model_conv_backend, validate_conv_backend
 
@@ -83,7 +83,7 @@ class TrainCTLearnKerasModel(TrainCTLearnModel):
     The tool trains a CTLearn Keras-based model on the input data (R1 calibrated waveforms or DL1a images) and
     saves the trained model in the output directory. The input data is loaded from the input directories
     for signal and background events using the ``~dl1_data_handler.io.reader.base.DLDataReader`` and
-    ``~ctlearn.core.keras.sequence.KerasSequence`` or ``~ctlearn.core.pytorch.dataset.PyTorchDataset``.
+    ``~ctlearn.io.keras.sequence.KerasSequence`` or ``~ctlearn.io.pytorch.dataset.PyTorchDataset``.
     The tool supports the following reconstruction tasks:
     - Classification of the primary particle type (gamma/proton)
     - Regression of the primary particle energy
