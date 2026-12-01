@@ -4,7 +4,7 @@ cwlVersion: v1.2
 class: Workflow
 label: Process, train and predict with CTLearn
 doc: |
-  Process signal and background training data from DL0 to DL1, train
+  Process and merge signal and background training data from DL0 to DL1, train
   classification, energy and direction models, and apply them to separately
   supplied test data processed from DL0 to DL2. Mono uses camera direction;
   stereo uses sky direction. Supply independent training and test data and
@@ -27,6 +27,18 @@ inputs:
   processing_config:
     type: File?
     doc: ctapipe-process configuration used for training and test inputs.
+  merge_config:
+    type: File?
+    doc: Optional ctapipe-merge configuration for training inputs.
+  merge_strategy:
+    type:
+      type: enum
+      symbols: [events-multiple-obs, events-single-ob]
+    default: events-multiple-obs
+    doc: Merge strategy for compatible training event files.
+  max_files_per_merge:
+    type: int?
+    doc: Maximum inputs per merged file; omit to merge all files of each class.
   framework:
     type:
       type: enum
@@ -59,6 +71,20 @@ outputs:
     type: File[]
     outputSource: process_background/dl1
     doc: Processed background training files.
+  merged_signal_dl1:
+    type: File[]
+    outputSource: merge_signal/merged_output
+    doc: Merged signal files used for training.
+  merged_background_dl1:
+    type: File[]
+    outputSource: merge_background/merged_output
+    doc: Merged background files used for training.
+  signal_merge_provenance:
+    type: File[]
+    outputSource: merge_signal/provenance_log
+  background_merge_provenance:
+    type: File[]
+    outputSource: merge_background/provenance_log
   signal_processing_provenance:
     type: File[]
     outputSource: process_signal/provenance_log
@@ -139,11 +165,49 @@ steps:
       dl1_filename: background_names/dl1_names
       processing_config: processing_config
     out: [dl1, provenance_log]
+  signal_batches:
+    run: batch_training_data.cwl
+    in:
+      input_files: process_signal/dl1
+      max_files_per_merge: max_files_per_merge
+      prefix:
+        default: signal
+    out: [batches, output_names, provenance_names]
+  background_batches:
+    run: batch_training_data.cwl
+    in:
+      input_files: process_background/dl1
+      max_files_per_merge: max_files_per_merge
+      prefix:
+        default: background
+    out: [batches, output_names, provenance_names]
+  merge_signal:
+    run: merge_dl1.cwl
+    scatter: [input_files, output_filename, provenance_log_filename]
+    scatterMethod: dotproduct
+    in:
+      input_files: signal_batches/batches
+      output_filename: signal_batches/output_names
+      provenance_log_filename: signal_batches/provenance_names
+      config: merge_config
+      strategy: merge_strategy
+    out: [merged_output, provenance_log]
+  merge_background:
+    run: merge_dl1.cwl
+    scatter: [input_files, output_filename, provenance_log_filename]
+    scatterMethod: dotproduct
+    in:
+      input_files: background_batches/batches
+      output_filename: background_batches/output_names
+      provenance_log_filename: background_batches/provenance_names
+      config: merge_config
+      strategy: merge_strategy
+    out: [merged_output, provenance_log]
   training_data:
     run: prepare_training_data.cwl
     in:
-      signal: process_signal/dl1
-      background: process_background/dl1
+      signal: merge_signal/merged_output
+      background: merge_background/merged_output
     out: [signal_directory, background_directory]
   train_type:
     run: train_ctlearn_models.cwl

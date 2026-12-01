@@ -17,6 +17,12 @@ Processing Tool
 .. cwl_workflow:: workflows/process_dl0_dl1.cwl
    :package: ctlearn
 
+Merge Tool
+==========
+
+.. cwl_workflow:: workflows/merge_dl1.cwl
+   :package: ctlearn
+
 Training Workflow
 =================
 
