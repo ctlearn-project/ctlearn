@@ -1,0 +1,1 @@
+Bumped dependencies to ``dl1dh v0.15.0`` and ``ctapipe v0.33.0``.
