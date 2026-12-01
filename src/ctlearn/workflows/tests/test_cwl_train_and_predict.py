@@ -133,7 +133,7 @@ def test_train_and_predict(
             "mode": mode,
             "focal_length_choice": "EQUIVALENT",
             "allowed_tels": telescopes,
-            "enforce_subarray_equality": False,
+            "subarray_check": "telescopes",
             "image_mapper_type": "OversamplingMapper",
         },
         "TableQualityQuery": {"quality_criteria": []},
