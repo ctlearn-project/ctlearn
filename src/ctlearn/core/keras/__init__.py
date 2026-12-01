@@ -14,7 +14,6 @@ from .model import (
     KerasSingleCNN,
     build_fully_connect_keras_head,
 )
-from .sequence import KerasSequence
 
 __all__ = [
     "build_fully_connect_keras_head",
@@ -25,5 +24,4 @@ __all__ = [
     "dual_squeeze_excite_block",
     "channel_squeeze_excite_block",
     "spatial_squeeze_excite_block",
-    "KerasSequence",
 ]

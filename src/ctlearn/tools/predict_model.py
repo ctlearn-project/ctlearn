@@ -119,8 +119,8 @@ class PredictCTLearnModel(Tool):
     This class handles the prediction of the gammaness, energy and arrival direction from pixel-wise image
     or waveform data. It also supports the extraction of the feature vectors from the backbone submodel to
     store them in the output file. The input data is loaded from the input url using the
-    ``~dl1_data_handler.io.reader.base.DLDataReader`` and ``~ctlearn.core.keras.sequence.KerasSequence`` or
-    ``~ctlearn.core.pytorch.dataset.PyTorchDataset``.
+    ``~dl1_data_handler.io.reader.base.DLDataReader`` and ``~ctlearn.io.keras.sequence.KerasSequence`` or
+    ``~ctlearn.io.pytorch.dataset.PyTorchDataset``.
     The prediction is performed using the CTLearn models. The data is stored in the output file
     following the ctapipe DL2 data format. By default, waveforms and images are not copied to the DL2 output file
     unless explicitly enabled in the configuration. The ``start`` method is implemented in the subclasses to
@@ -162,7 +162,7 @@ class PredictCTLearnModel(Tool):
         Verbosity mode of Keras during the prediction.
     strategy : tf.distribute.Strategy
         MirroredStrategy to distribute the prediction.
-    data_loader : ctlearn.core.keras.sequence.KerasSequence
+    data_loader : ctlearn.io.keras.sequence.KerasSequence
         KerasSequence object to load the data.
     indices : list of int
         List of indices for the data loaders.
@@ -765,7 +765,7 @@ class PredictCTLearnModel(Tool):
         """
         import keras
 
-        from ctlearn.core.keras.sequence import KerasSequence
+        from ctlearn.io.keras.sequence import KerasSequence
 
         # Create a new KerasSequence for each task
         # It turned out to be more robust to initialize the KerasSequence separately.
@@ -901,7 +901,7 @@ class PredictCTLearnModel(Tool):
         import torch.nn as nn
         from torch.utils.data import BatchSampler, DataLoader, SequentialSampler
 
-        from ctlearn.core.pytorch.dataset import PyTorchDataset
+        from ctlearn.io.pytorch.dataset import PyTorchDataset
 
         model = torch.load(model_path, map_location=self.device, weights_only=False)
 
