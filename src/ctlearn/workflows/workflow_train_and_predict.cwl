@@ -27,6 +27,10 @@ inputs:
   processing_config:
     type: File?
     doc: ctapipe-process configuration used for training and test inputs.
+  waveforms:
+    type: boolean
+    default: false
+    doc: Use R1 waveforms instead of DL1 images; mono mode only.
   merge_config:
     type: File?
     doc: Optional ctapipe-merge configuration for training inputs.
@@ -139,6 +143,7 @@ steps:
       signal_training_dl0: signal_training_dl0
       background_training_dl0: background_training_dl0
       processing_config: processing_config
+      waveforms: waveforms
       merge_config: merge_config
       merge_strategy: merge_strategy
       max_files_per_merge: max_files_per_merge
@@ -179,6 +184,7 @@ steps:
       dl1_filename: test_names/dl1_names
       dl2_filename: test_names/dl2_names
       processing_config: processing_config
+      waveforms: waveforms
       mode: mode
       prediction_config_files: prediction_config_files
       type_model: training/type_model
