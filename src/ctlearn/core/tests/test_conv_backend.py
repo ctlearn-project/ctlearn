@@ -27,7 +27,7 @@ from ctlearn.tools.utils import (
 
 
 def _image_mapper(mapper_name):
-    from dl1_data_handler.image_mapper import ImageMapper
+    from dl1_data_handler.core.mapper.image import ImageMapper
 
     subarray = get_lst1_subarray_description()
     geometry = subarray.tel[1].camera.geometry

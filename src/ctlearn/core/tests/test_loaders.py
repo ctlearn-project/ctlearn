@@ -1,5 +1,5 @@
 import pytest
-from dl1_data_handler.reader import DLImageReader
+from dl1_data_handler.io.reader.image import DLImageReader
 from torch.utils.data import DataLoader
 from traitlets.config.loader import Config
 

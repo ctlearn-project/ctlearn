@@ -82,8 +82,9 @@ class TrainCTLearnKerasModel(TrainCTLearnModel):
 
     The tool trains a CTLearn Keras-based model on the input data (R1 calibrated waveforms or DL1a images) and
     saves the trained model in the output directory. The input data is loaded from the input directories
-    for signal and background events using the ``~dl1_data_handler.reader.DLDataReader`` and
-    ``~dl1_data_handler.loader.DLDataLoader``. The tool supports the following reconstruction tasks:
+    for signal and background events using the ``~dl1_data_handler.io.reader.base.DLDataReader`` and
+    ``~ctlearn.core.keras.sequence.KerasSequence`` or ``~ctlearn.core.pytorch.dataset.PyTorchDataset``.
+    The tool supports the following reconstruction tasks:
     - Classification of the primary particle type (gamma/proton)
     - Regression of the primary particle energy
     - Regression of the primary particle arrival direction based on the offsets in camera coordinates
