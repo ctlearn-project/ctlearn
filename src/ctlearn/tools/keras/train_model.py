@@ -11,8 +11,10 @@ import time
 import keras
 import tensorflow as tf
 from ctapipe.core.tool import ToolConfigurationError
-from ctapipe.core.traits import Path
+from ctapipe.core.traits import Path, classes_with_traits
+from dl1_data_handler.io.reader.base import DLDataReader
 
+import ctlearn.core.keras.model  # noqa: F401  # Register model subclasses.
 from ctlearn.core.model import CTLearnModel
 from ctlearn.io.keras.sequence import KerasSequence
 from ctlearn.tools.train_model import TrainCTLearnModel
@@ -93,6 +95,7 @@ class TrainCTLearnKerasModel(TrainCTLearnModel):
 
     name = "ctlearn-train-keras-model"
     description = __doc__
+    classes = classes_with_traits(CTLearnModel) + classes_with_traits(DLDataReader)
 
     examples = """
     To train a Keras-based CTLearn model for the classification of the primary particle type:

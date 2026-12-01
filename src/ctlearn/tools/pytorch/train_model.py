@@ -11,7 +11,8 @@ import torch
 import torch.nn as nn
 import torchmetrics
 from ctapipe.core.tool import ToolConfigurationError
-from ctapipe.core.traits import Bool, Int, Path
+from ctapipe.core.traits import Bool, Int, Path, classes_with_traits
+from dl1_data_handler.io.reader.base import DLDataReader
 from torch.utils.data import (
     BatchSampler,
     DataLoader,
@@ -20,6 +21,7 @@ from torch.utils.data import (
 )
 from torch.utils.tensorboard import SummaryWriter
 
+import ctlearn.core.pytorch.model  # noqa: F401  # Register model subclasses.
 from ctlearn.core.model import CTLearnModel
 from ctlearn.io.pytorch.dataset import PyTorchDataset
 from ctlearn.tools.train_model import TrainCTLearnModel
@@ -42,6 +44,7 @@ class TrainCTLearnPyTorchModel(TrainCTLearnModel):
 
     name = "ctlearn-train-pytorch-model"
     description = __doc__
+    classes = classes_with_traits(CTLearnModel) + classes_with_traits(DLDataReader)
 
     examples = """
     To train a PyTorch-based CTLearn model for the classification of the primary particle type:
