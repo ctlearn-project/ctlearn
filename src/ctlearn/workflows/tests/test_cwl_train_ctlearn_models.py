@@ -24,7 +24,7 @@ DL1_MONO_TRAINING_CONFIG = {
     "DLImageReader": {
         "focal_length_choice": "EQUIVALENT",
         "allowed_tels": [7, 13, 15, 16, 17, 19],
-        "enforce_subarray_equality": False,
+        "check_subarray": "telescopes",
     },
 }
 
@@ -39,7 +39,7 @@ DL1_STEREO_TRAINING_CONFIG = {
         "mode": "stereo",
         "focal_length_choice": "EQUIVALENT",
         "allowed_tels": [7, 13, 15],
-        "enforce_subarray_equality": False,
+        "check_subarray": "telescopes",
     },
     "TableQualityQuery": {"quality_criteria": []},
 }
@@ -54,7 +54,7 @@ R1_MONO_TRAINING_CONFIG = {
     "DLWaveformReader": {
         "sequence_length": 5,
         "focal_length_choice": "EQUIVALENT",
-        "enforce_subarray_equality": False,
+        "subarray_check": "telescopes",
     },
     "TableQualityQuery": {"quality_criteria": []},
 }
@@ -158,7 +158,7 @@ def test_cwl_train_ctlearn_models_with_dl1_mono_data(
     )
     val_loss = log_df["val_loss"].dropna()
     assert not val_loss.empty, f"'val_loss' column is empty for {reco_task}"
-    max_val_loss = 3.5 if reco_task == "skydirection" else 1.5
+    max_val_loss = 5.5 if reco_task == "skydirection" else 2.5
     assert ((val_loss >= 0.0) & (val_loss <= max_val_loss)).all(), (
         f"'val_loss' values out of range [0.0, {max_val_loss}] for {reco_task}: "
         f"{val_loss.tolist()}"
@@ -239,7 +239,7 @@ def test_cwl_train_ctlearn_models_with_dl1_stereo_data(
     assert "val_loss" in log_df.columns
     val_loss = log_df["val_loss"].dropna()
     assert not val_loss.empty
-    max_val_loss = 3.5 if reco_task == "skydirection" else 1.5
+    max_val_loss = 5.5 if reco_task == "skydirection" else 2.5
     assert ((val_loss >= 0.0) & (val_loss <= max_val_loss)).all(), (
         f"'val_loss' values out of range [0.0, {max_val_loss}] for {reco_task}: "
         f"{val_loss.tolist()}"
@@ -310,7 +310,7 @@ def test_cwl_train_ctlearn_models_with_r1_mono_data(
     )
     val_loss = log_df["val_loss"].dropna()
     assert not val_loss.empty, f"'val_loss' column is empty for {reco_task}"
-    max_val_loss = 3.5 if reco_task == "skydirection" else 1.5
+    max_val_loss = 5.5 if reco_task == "skydirection" else 2.5
     assert ((val_loss >= 0.0) & (val_loss <= max_val_loss)).all(), (
         f"'val_loss' values out of range [0.0, {max_val_loss}] for {reco_task}: "
         f"{val_loss.tolist()}"

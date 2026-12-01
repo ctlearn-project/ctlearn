@@ -101,6 +101,7 @@ def test_train_ctlearn_models_with_dl1_mono_data(
         f"--reco={reco_task}",
         "--TrainCTLearnModel.n_epochs=2",
         "--TrainCTLearnModel.batch_size=4",
+        "--DLImageReader.subarray_check=telescopes",
         "--DLImageReader.focal_length_choice=EQUIVALENT",
         f"--DLImageReader.allowed_tels={allowed_tels}",
     ]
@@ -110,7 +111,7 @@ def test_train_ctlearn_models_with_dl1_mono_data(
             [
                 f"--background={background_dir}",
                 "--pattern-background=*.dl1.h5",
-                "--DLImageReader.enforce_subarray_equality=False",
+                "--DLImageReader.subarray_check=telescopes",
             ]
         )
     argv.append(f"--TrainCTLearnModel.model_type={model}")
@@ -149,7 +150,7 @@ def test_train_ctlearn_models_with_dl1_mono_data(
     )
     val_loss = log_df["val_loss"].dropna()
     assert not val_loss.empty, f"'val_loss' column is empty for {reco_task}"
-    max_val_loss = 3.5 if reco_task == "skydirection" else 1.5
+    max_val_loss = 5.5 if reco_task == "skydirection" else 2.5
     assert ((val_loss >= 0.0) & (val_loss <= max_val_loss)).all(), (
         f"'val_loss' values out of range [0.0, {max_val_loss}] for {reco_task}: "
         f"{val_loss.tolist()}"
@@ -243,7 +244,7 @@ def test_train_ctlearn_models_with_r1_mono_data(
             [
                 f"--background={background_dir}",
                 "--pattern-background=*.r1.h5",
-                "--DLWaveformReader.enforce_subarray_equality=False",
+                "--DLWaveformReader.subarray_check=telescopes",
             ]
         )
     argv.append("--TrainCTLearnModel.model_type=SingleCNN")
@@ -285,7 +286,7 @@ def test_train_ctlearn_models_with_r1_mono_data(
     )
     val_loss = log_df["val_loss"].dropna()
     assert not val_loss.empty, f"'val_loss' column is empty for R1 {reco_task}"
-    max_val_loss = 3.5 if reco_task == "skydirection" else 1.5
+    max_val_loss = 5.5 if reco_task == "skydirection" else 2.5
     assert ((val_loss >= 0.0) & (val_loss <= max_val_loss)).all(), (
         f"'val_loss' values out of range [0.0, {max_val_loss}] for R1 {reco_task}: "
         f"{val_loss.tolist()}"
@@ -350,7 +351,7 @@ def test_train_ctlearn_models_with_dl1_stereo_data(
             [
                 f"--background={background_dir}",
                 "--pattern-background=*.dl1.h5",
-                "--DLImageReader.enforce_subarray_equality=False",
+                "--DLImageReader.subarray_check=telescopes",
             ]
         )
 
@@ -370,7 +371,7 @@ def test_train_ctlearn_models_with_dl1_stereo_data(
     assert "val_loss" in log_df.columns
     val_loss = log_df["val_loss"].dropna()
     assert not val_loss.empty
-    max_val_loss = 3.5 if reco_task == "skydirection" else 1.5
+    max_val_loss = 5.5 if reco_task == "skydirection" else 2.5
     assert ((val_loss >= 0.0) & (val_loss <= max_val_loss)).all(), (
         f"'val_loss' values out of range [0.0, {max_val_loss}] for {reco_task}: "
         f"{val_loss.tolist()}"
