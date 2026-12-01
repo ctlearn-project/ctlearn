@@ -101,7 +101,6 @@ def test_train_ctlearn_models_with_dl1_mono_data(
         f"--reco={reco_task}",
         "--TrainCTLearnModel.n_epochs=2",
         "--TrainCTLearnModel.batch_size=4",
-        "--DLImageReader.subarray_check=telescopes",
         "--DLImageReader.focal_length_choice=EQUIVALENT",
         f"--DLImageReader.allowed_tels={allowed_tels}",
     ]
