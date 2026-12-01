@@ -65,59 +65,59 @@ inputs:
 outputs:
   signal_dl1:
     type: File[]
-    outputSource: process_signal/dl1
+    outputSource: training/signal_dl1
     doc: Processed signal training files.
   background_dl1:
     type: File[]
-    outputSource: process_background/dl1
+    outputSource: training/background_dl1
     doc: Processed background training files.
   merged_signal_dl1:
     type: File[]
-    outputSource: merge_signal/merged_output
+    outputSource: training/merged_signal_dl1
     doc: Merged signal files used for training.
   merged_background_dl1:
     type: File[]
-    outputSource: merge_background/merged_output
+    outputSource: training/merged_background_dl1
     doc: Merged background files used for training.
   signal_merge_provenance:
     type: File[]
-    outputSource: merge_signal/provenance_log
+    outputSource: training/signal_merge_provenance
   background_merge_provenance:
     type: File[]
-    outputSource: merge_background/provenance_log
+    outputSource: training/background_merge_provenance
   signal_processing_provenance:
     type: File[]
-    outputSource: process_signal/provenance_log
+    outputSource: training/signal_processing_provenance
   background_processing_provenance:
     type: File[]
-    outputSource: process_background/provenance_log
+    outputSource: training/background_processing_provenance
   type_model:
     type: File?
-    outputSource: train_type/trained_model
+    outputSource: training/type_model
   energy_model:
     type: File?
-    outputSource: train_energy/trained_model
+    outputSource: training/energy_model
   direction_model:
     type: File?
-    outputSource: train_direction/trained_model
+    outputSource: training/direction_model
   type_training:
     type: Directory
-    outputSource: train_type/model_directory
+    outputSource: training/type_training
   energy_training:
     type: Directory
-    outputSource: train_energy/model_directory
+    outputSource: training/energy_training
   direction_training:
     type: Directory
-    outputSource: train_direction/model_directory
+    outputSource: training/direction_training
   type_training_provenance:
     type: File?
-    outputSource: train_type/provenance_log
+    outputSource: training/type_training_provenance
   energy_training_provenance:
     type: File?
-    outputSource: train_energy/provenance_log
+    outputSource: training/energy_training_provenance
   direction_training_provenance:
     type: File?
-    outputSource: train_direction/provenance_log
+    outputSource: training/direction_training_provenance
   test_dl1:
     type: File[]
     outputSource: predict/dl1
@@ -133,140 +133,38 @@ outputs:
       items: ["null", File]
     outputSource: predict/prediction_provenance_log
 steps:
-  signal_names:
-    run: dataset_output_names.cwl
+  training:
+    run: workflow_dl0_to_models.cwl
     in:
-      input_files: signal_training_dl0
-      prefix:
-        default: signal
-    out: [dl1_names]
-  background_names:
-    run: dataset_output_names.cwl
-    in:
-      input_files: background_training_dl0
-      prefix:
-        default: background
-    out: [dl1_names]
-  process_signal:
-    run: process_dl0_dl1.cwl
-    scatter: [dl0, dl1_filename]
-    scatterMethod: dotproduct
-    in:
-      dl0: signal_training_dl0
-      dl1_filename: signal_names/dl1_names
+      signal_training_dl0: signal_training_dl0
+      background_training_dl0: background_training_dl0
       processing_config: processing_config
-    out: [dl1, provenance_log]
-  process_background:
-    run: process_dl0_dl1.cwl
-    scatter: [dl0, dl1_filename]
-    scatterMethod: dotproduct
-    in:
-      dl0: background_training_dl0
-      dl1_filename: background_names/dl1_names
-      processing_config: processing_config
-    out: [dl1, provenance_log]
-  signal_batches:
-    run: batch_training_data.cwl
-    in:
-      input_files: process_signal/dl1
+      merge_config: merge_config
+      merge_strategy: merge_strategy
       max_files_per_merge: max_files_per_merge
-      prefix:
-        default: signal
-    out: [batches, output_names, provenance_names]
-  background_batches:
-    run: batch_training_data.cwl
-    in:
-      input_files: process_background/dl1
-      max_files_per_merge: max_files_per_merge
-      prefix:
-        default: background
-    out: [batches, output_names, provenance_names]
-  merge_signal:
-    run: merge_dl1.cwl
-    scatter: [input_files, output_filename, provenance_log_filename]
-    scatterMethod: dotproduct
-    in:
-      input_files: signal_batches/batches
-      output_filename: signal_batches/output_names
-      provenance_log_filename: signal_batches/provenance_names
-      config: merge_config
-      strategy: merge_strategy
-    out: [merged_output, provenance_log]
-  merge_background:
-    run: merge_dl1.cwl
-    scatter: [input_files, output_filename, provenance_log_filename]
-    scatterMethod: dotproduct
-    in:
-      input_files: background_batches/batches
-      output_filename: background_batches/output_names
-      provenance_log_filename: background_batches/provenance_names
-      config: merge_config
-      strategy: merge_strategy
-    out: [merged_output, provenance_log]
-  training_data:
-    run: prepare_training_data.cwl
-    in:
-      signal: merge_signal/merged_output
-      background: merge_background/merged_output
-    out: [signal_directory, background_directory]
-  train_type:
-    run: train_ctlearn_models.cwl
-    in:
       framework: framework
-      signal_input: training_data/signal_directory
-      background_input: training_data/background_directory
-      pattern_signal:
-        default: ["*.dl1.h5"]
-      pattern_background:
-        default: ["*.dl1.h5"]
-      config_files: type_training_config
-      reconstruction_task:
-        default: type
-      output_directory:
-        default: type_training
-      model_path:
-        source: framework
-        valueFrom: '$("type_model." + (self === "keras" ? "keras" : "pth"))'
-      provenance_log_filename:
-        default: type_training.provenance.log
-    out: [trained_model, model_directory, provenance_log]
-  train_energy:
-    run: train_ctlearn_models.cwl
-    in:
-      framework: framework
-      signal_input: training_data/signal_directory
-      pattern_signal:
-        default: ["*.dl1.h5"]
-      config_files: energy_training_config
-      reconstruction_task:
-        default: energy
-      output_directory:
-        default: energy_training
-      model_path:
-        source: framework
-        valueFrom: '$("energy_model." + (self === "keras" ? "keras" : "pth"))'
-      provenance_log_filename:
-        default: energy_training.provenance.log
-    out: [trained_model, model_directory, provenance_log]
-  train_direction:
-    run: train_ctlearn_models.cwl
-    in:
-      framework: framework
-      signal_input: training_data/signal_directory
-      pattern_signal:
-        default: ["*.dl1.h5"]
-      config_files: direction_training_config
-      reconstruction_task:
-        source: mode
-        valueFrom: '$(self === "mono" ? "cameradirection" : "skydirection")'
-      output_directory:
-        default: direction_training
-      model_path:
-        source: framework
-        valueFrom: '$("direction_model." + (self === "keras" ? "keras" : "pth"))'
-      provenance_log_filename:
-        default: direction_training.provenance.log
-    out: [trained_model, model_directory, provenance_log]
+      mode: mode
+      type_training_config: type_training_config
+      energy_training_config: energy_training_config
+      direction_training_config: direction_training_config
+    out:
+      - signal_dl1
+      - background_dl1
+      - merged_signal_dl1
+      - merged_background_dl1
+      - signal_processing_provenance
+      - background_processing_provenance
+      - signal_merge_provenance
+      - background_merge_provenance
+      - type_model
+      - energy_model
+      - direction_model
+      - type_training
+      - energy_training
+      - direction_training
+      - type_training_provenance
+      - energy_training_provenance
+      - direction_training_provenance
   test_names:
     run: dataset_output_names.cwl
     in:
@@ -283,12 +181,12 @@ steps:
       processing_config: processing_config
       mode: mode
       prediction_config_files: prediction_config_files
-      type_model: train_type/trained_model
-      energy_model: train_energy/trained_model
+      type_model: training/type_model
+      energy_model: training/energy_model
       cameradirection_model:
-        source: train_direction/trained_model
+        source: training/direction_model
         valueFrom: '$(inputs.mode === "mono" ? self : null)'
       skydirection_model:
-        source: train_direction/trained_model
+        source: training/direction_model
         valueFrom: '$(inputs.mode === "stereo" ? self : null)'
     out: [dl1, dl2, processing_provenance_log, prediction_provenance_log]

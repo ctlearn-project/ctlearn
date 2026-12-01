@@ -13,7 +13,6 @@ import numpy as np
 import pytest
 from ctapipe.io import TableLoader
 
-from ctlearn.conftest import _ProductMetadata
 from ctlearn.workflows.tests.utils import run_cwl_workflow
 
 
@@ -58,9 +57,8 @@ def test_merge_dl1_multiple_observations(tmp_path, gamma_simtel_path):
             f"--SimTelEventSource.override_obs_id={obs_id}",
             "--SimTelEventSource.focal_length_choice=EQUIVALENT",
             "--DataWriter.write_dl1_images=True",
+            "--ProductMetadata.instance={'site_id':'CTAO-South'}",
         ]
-        if _ProductMetadata is not None:
-            command.append("--ProductMetadata.instance={'site_id':'CTAO-South'}")
         subprocess.run(command, env=env, check=True, capture_output=True, text=True)
         with TableLoader(output, focal_length_choice="EQUIVALENT") as loader:
             counts.append(len(loader.read_subarray_events()))
@@ -229,17 +227,13 @@ def test_prepare_training_data_rejects_repeated_locations(tmp_path):
     assert "Each training file must have a distinct location" in result.stderr
 
 
-@pytest.mark.cwl_workflow
-@pytest.mark.parametrize("framework", ["keras", "pytorch"])
-@pytest.mark.parametrize("mode", ["mono", "stereo"])
-def test_train_and_predict(
-    tmp_path, gamma_simtel_path, proton_simtel_path, framework, mode
-):
-    """Run real processing, three model trainings, and predictions for two files."""
+def _write_configs(tmp_path, mode):
+    """Write processing, training and prediction configurations for a mode."""
     telescopes = [7, 13, 15, 16, 17, 19] if mode == "mono" else [7, 13, 15]
-    process_config = {"SimTelEventSource": {"focal_length_choice": "EQUIVALENT"}}
-    if _ProductMetadata is not None:
-        process_config["ProductMetadata"] = {"instance": {"site_id": "CTAO-South"}}
+    process_config = {
+        "SimTelEventSource": {"focal_length_choice": "EQUIVALENT"},
+        "ProductMetadata": {"instance": {"site_id": "CTAO-South"}},
+    }
     train_config = {
         "TrainCTLearnModel": {
             "model_type": "SingleCNN",
@@ -275,9 +269,77 @@ def test_train_and_predict(
         path.write_text(json.dumps(config), encoding="utf-8")
         return {"class": "File", "path": str(path)}
 
-    process = config_file("processing.json", process_config)
-    train = config_file("training.json", train_config)
-    predict = config_file("prediction.json", predict_config)
+    return (
+        config_file("processing.json", process_config),
+        config_file("training.json", train_config),
+        config_file("prediction.json", predict_config),
+    )
+
+
+@pytest.mark.cwl_workflow
+def test_process_and_merge_in_chunks(tmp_path, gamma_simtel_path):
+    """Each chunk of processed files is merged into its own output."""
+    process, _, _ = _write_configs(tmp_path, "mono")
+    gamma = {"class": "File", "path": str(gamma_simtel_path)}
+    job = {
+        "dl0_files": [gamma, gamma],
+        "prefix": "signal",
+        "processing_config": process,
+        "max_files_per_merge": 1,
+    }
+    with as_file(files("ctlearn").joinpath("workflows")) as directory:
+        _, outputs = run_cwl_workflow(
+            tmp_path, directory / "workflow_process_and_merge.cwl", job
+        )
+    assert [item["basename"] for item in outputs["dl1"]] == [
+        "signal-0.dl1.h5",
+        "signal-1.dl1.h5",
+    ]
+    assert [item["basename"] for item in outputs["merged_dl1"]] == [
+        "signal-merged-0.dl1.h5",
+        "signal-merged-1.dl1.h5",
+    ]
+    assert len(outputs["processing_provenance"]) == 2
+    assert len(outputs["merge_provenance"]) == 2
+
+
+@pytest.mark.cwl_workflow
+def test_dl0_to_models(tmp_path, gamma_simtel_path, proton_simtel_path):
+    """Process, merge and train three models without running prediction."""
+    process, train, _ = _write_configs(tmp_path, "stereo")
+    job = {
+        "signal_training_dl0": [{"class": "File", "path": str(gamma_simtel_path)}],
+        "background_training_dl0": [{"class": "File", "path": str(proton_simtel_path)}],
+        "processing_config": process,
+        "framework": "pytorch",
+        "mode": "stereo",
+        "type_training_config": [train],
+        "energy_training_config": [train],
+        "direction_training_config": [train],
+    }
+    with as_file(files("ctlearn").joinpath("workflows")) as directory:
+        _, outputs = run_cwl_workflow(
+            tmp_path, directory / "workflow_dl0_to_models.cwl", job
+        )
+    for key in ("type_model", "energy_model", "direction_model"):
+        assert outputs[key]["basename"].endswith(".pth")
+    assert [item["basename"] for item in outputs["merged_signal_dl1"]] == [
+        "signal-merged-0.dl1.h5"
+    ]
+    assert [item["basename"] for item in outputs["merged_background_dl1"]] == [
+        "background-merged-0.dl1.h5"
+    ]
+    assert not any(key.startswith("test_") for key in outputs)
+
+
+@pytest.mark.cwl_workflow
+@pytest.mark.parametrize("framework", ["keras", "pytorch"])
+@pytest.mark.parametrize("mode", ["mono", "stereo"])
+def test_train_and_predict(
+    tmp_path, gamma_simtel_path, proton_simtel_path, framework, mode
+):
+    """Run real processing, three model trainings, and predictions for two files."""
+    process, train, predict = _write_configs(tmp_path, mode)
     gamma = {"class": "File", "path": str(gamma_simtel_path)}
     proton = {"class": "File", "path": str(proton_simtel_path)}
     # These small fixtures are reused only to exercise the wiring, not to

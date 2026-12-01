@@ -38,16 +38,14 @@ directory so that its relative step references remain available:
            check=True,
        )
 
-Process, train and predict
-==========================
+Process and train
+=================
 
 This workflow processes separate signal and background training input lists,
-merges each class separately with ``ctapipe-merge``, trains classification,
-energy and direction models, and processes each test
-input to DL2 with those models. Mono uses camera direction; stereo uses sky
-direction. Supply independent training and test datasets: the workflow does
-not split data or detect overlapping events. Configure all training and
-prediction steps consistently with the selected mode and dataset.
+merges each class separately, and trains classification, energy and direction
+models, without running prediction. Mono uses camera direction; stereo uses
+sky direction. Configure all training steps consistently with the selected
+mode and dataset.
 
 By default, all processed files of each class are merged into one file. Set
 ``max_files_per_merge`` to a positive integer to limit the number of input
@@ -63,6 +61,30 @@ The workflow uses CWL JavaScript expressions. With cwltool, Node.js must be
 available on ``PATH`` (or cwltool must be able to run its Node.js container).
 The input format also requires a suitable ctapipe event-source plugin.
 
+.. cwl_workflow_graph:: ../../../src/ctlearn/workflows/workflow_dl0_to_models.cwl
+
+.. cwl_workflow:: workflows/workflow_dl0_to_models.cwl
+   :package: ctlearn
+
+The per-dataset processing and merging is available as its own workflow, which
+this workflow runs once for signal and once for background:
+
+.. cwl_workflow_graph:: ../../../src/ctlearn/workflows/workflow_process_and_merge.cwl
+
+.. cwl_workflow:: workflows/workflow_process_and_merge.cwl
+   :package: ctlearn
+
+Process, train and predict
+==========================
+
+This workflow runs the process-and-train workflow above, then processes each
+separately supplied test input to DL2 with the trained models. Supply
+independent training and test datasets: the workflow does not split data or
+detect overlapping events. Configure all training and prediction steps
+consistently with the selected mode and dataset. The training merge options
+and outputs are those of the process-and-train workflow.
+
+The same Node.js and event-source plugin requirements apply.
 .. cwl_workflow_graph:: ../../../src/ctlearn/workflows/workflow_train_and_predict.cwl
 
 .. cwl_workflow:: workflows/workflow_train_and_predict.cwl

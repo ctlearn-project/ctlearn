@@ -10,7 +10,6 @@ import numpy as np
 import pytest
 from ctapipe.io import TableLoader
 
-from ctlearn.conftest import _ProductMetadata
 from ctlearn.workflows.tests.utils import run_cwl_workflow
 
 
@@ -26,9 +25,8 @@ def test_dl0_to_dl2(tmp_path, request, gamma_simtel_path, framework, mode):
     direction = "cameradirection" if mode == "mono" else "skydirection"
     processing_config = {
         "SimTelEventSource": {"focal_length_choice": "EQUIVALENT"},
+        "ProductMetadata": {"instance": {"site_id": "CTAO-South"}},
     }
-    if _ProductMetadata is not None:
-        processing_config["ProductMetadata"] = {"instance": {"site_id": "CTAO-South"}}
     prediction_config = {
         "PredictCTLearnModel": {
             "batch_size": 2,
