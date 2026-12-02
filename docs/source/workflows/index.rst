@@ -1,7 +1,6 @@
-.. _workflows:
-
 :html_theme.sidebar_secondary.remove: true
-:html_theme.sidebar_primary.remove: true
+
+.. _workflows:
 
 *************
 CWL Workflows
@@ -18,11 +17,52 @@ low-level processing, training, predicting, or the complete workflow
 that processes and trains on the training data and then processes
 and predicts the test data.
 
-The examples below require ``cwltool`` and a ``job.yaml`` file containing the
-inputs for the selected workflow. The Python examples use the installed
-``ctlearn`` package; the shell examples run from the root of a CTLearn source
-checkout. Keep the workflows directory intact so relative step references
-remain available.
+The examples below require CTLearn (see :ref:`user-guide` for installation instructions). Download the
+:download:`CWL workflows, example jobs and configurations <ctlearn-cwl-workflow-examples.zip>`,
+then extract the ZIP and download the test data:
+
+.. code-block:: shell
+
+   $ unzip ctlearn-cwl-workflow-examples.zip -d ctlearn-cwl-workflow-examples
+   $ cd ctlearn-cwl-workflow-examples
+   $ mkdir -p test-data
+   $ DATA_URL=https://minio-cta.zeuthen.desy.de/dpps-testdata-public/data/ctapipe-test-data/v1.1.0
+   $ curl -fL "$DATA_URL/gamma_test_large.simtel.gz" -o test-data/signal.simtel.gz
+   $ curl -fL "$DATA_URL/proton_20deg_0deg_run4___cta-prod5-paranal_desert-2147m-Paranal-dark-100evts.simtel.zst" -o test-data/background.simtel.zst
+
+The jobs and configurations are based on the CI tests, not the dynamically
+generated test jobs themselves. They are small mono-mode examples using the
+same simulated data files as CI and one training epoch, not production
+configurations. File paths in the jobs are relative to the job file; keep the
+``test-data`` and ``settings`` directories alongside them. Adapt the
+processing, telescope and reader settings when using other data or models.
+
+The prediction example also needs trained models. To produce the expected
+PyTorch model files, run the training job first:
+
+.. code-block:: shell
+
+   $ cwltool --outdir models workflows/workflow_dl0_to_models.cwl train.yaml
+
+Alternatively, edit the model paths in ``predict.yaml`` to point to compatible
+models. The complete workflow trains its own models.
+
+.. warning::
+
+   The examples reuse the signal training sample for prediction, as CI does
+   for testing workflow wiring. The results are not an independent performance
+   evaluation. For a meaningful evaluation, replace the test input path in
+   ``predict.yaml`` or ``train-and-predict.yaml`` with an independent dataset.
+
+Run the Python and shell examples below from the extracted
+``ctlearn-cwl-workflow-examples`` directory. Keep the included ``workflows``
+directory intact so relative step references remain available.
+
+For integration into higher-level packages such as DPPS or Datapipe, the
+Python examples also show how to locate the workflows in the installed
+``ctlearn`` package. They use the downloaded job files here; a pipeline can
+provide its own compatible job file instead. Keep the ``as_file`` context
+open while the workflow runs so its relative step references remain available.
 
 .. tab-set::
 
@@ -38,7 +78,25 @@ remain available.
       .. cwl_workflow:: workflows/workflow_process_and_merge.cwl
          :package: ctlearn
 
-      Run from Python:
+      Run the downloaded workflow from the shell:
+
+      .. code-block:: shell
+
+         $ cwltool workflows/workflow_process_and_merge.cwl process-and-merge.yaml
+
+      Or run the downloaded workflow from Python:
+
+      .. code-block:: python
+
+         import subprocess
+
+         subprocess.run(
+             ["cwltool", "workflows/workflow_process_and_merge.cwl",
+              "process-and-merge.yaml"],
+             check=True,
+         )
+
+      Or locate the installed workflow from Python:
 
       .. code-block:: python
 
@@ -48,15 +106,10 @@ remain available.
          workflows = files("ctlearn").joinpath("workflows")
          with as_file(workflows) as directory:
              subprocess.run(
-                 ["cwltool", str(directory / "workflow_process_and_merge.cwl"), "job.yaml"],
+                 ["cwltool", str(directory / "workflow_process_and_merge.cwl"),
+                  "process-and-merge.yaml"],
                  check=True,
              )
-
-      Or from the shell:
-
-      .. code-block:: shell
-
-         $ cwltool src/ctlearn/workflows/workflow_process_and_merge.cwl job.yaml
 
       .. note::
 
@@ -92,7 +145,24 @@ remain available.
       .. cwl_workflow:: workflows/workflow_dl0_to_models.cwl
          :package: ctlearn
 
-      Run from Python:
+      Run the downloaded workflow from the shell:
+
+      .. code-block:: shell
+
+         $ cwltool workflows/workflow_dl0_to_models.cwl train.yaml
+
+      Or run the downloaded workflow from Python:
+
+      .. code-block:: python
+
+         import subprocess
+
+         subprocess.run(
+             ["cwltool", "workflows/workflow_dl0_to_models.cwl", "train.yaml"],
+             check=True,
+         )
+
+      Or locate the installed workflow from Python:
 
       .. code-block:: python
 
@@ -102,15 +172,10 @@ remain available.
          workflows = files("ctlearn").joinpath("workflows")
          with as_file(workflows) as directory:
              subprocess.run(
-                 ["cwltool", str(directory / "workflow_dl0_to_models.cwl"), "job.yaml"],
+                 ["cwltool", str(directory / "workflow_dl0_to_models.cwl"),
+                  "train.yaml"],
                  check=True,
              )
-
-      Or from the shell:
-
-      .. code-block:: shell
-
-         $ cwltool src/ctlearn/workflows/workflow_dl0_to_models.cwl job.yaml
 
       .. note::
 
@@ -133,7 +198,24 @@ remain available.
       .. cwl_workflow:: workflows/workflow_dl0_to_dl2.cwl
          :package: ctlearn
 
-      Run from Python:
+      Run the downloaded workflow from the shell:
+
+      .. code-block:: shell
+
+         $ cwltool workflows/workflow_dl0_to_dl2.cwl predict.yaml
+
+      Or run the downloaded workflow from Python:
+
+      .. code-block:: python
+
+         import subprocess
+
+         subprocess.run(
+             ["cwltool", "workflows/workflow_dl0_to_dl2.cwl", "predict.yaml"],
+             check=True,
+         )
+
+      Or locate the installed workflow from Python:
 
       .. code-block:: python
 
@@ -143,15 +225,10 @@ remain available.
          workflows = files("ctlearn").joinpath("workflows")
          with as_file(workflows) as directory:
              subprocess.run(
-                 ["cwltool", str(directory / "workflow_dl0_to_dl2.cwl"), "job.yaml"],
+                 ["cwltool", str(directory / "workflow_dl0_to_dl2.cwl"),
+                  "predict.yaml"],
                  check=True,
              )
-
-      Or from the shell:
-
-      .. code-block:: shell
-
-         $ cwltool src/ctlearn/workflows/workflow_dl0_to_dl2.cwl job.yaml
 
       .. note::
 
@@ -176,7 +253,25 @@ remain available.
       .. cwl_workflow:: workflows/workflow_train_and_predict.cwl
          :package: ctlearn
 
-      Run from Python:
+      Run the downloaded workflow from the shell:
+
+      .. code-block:: shell
+
+         $ cwltool workflows/workflow_train_and_predict.cwl train-and-predict.yaml
+
+      Or run the downloaded workflow from Python:
+
+      .. code-block:: python
+
+         import subprocess
+
+         subprocess.run(
+             ["cwltool", "workflows/workflow_train_and_predict.cwl",
+              "train-and-predict.yaml"],
+             check=True,
+         )
+
+      Or locate the installed workflow from Python:
 
       .. code-block:: python
 
@@ -186,15 +281,10 @@ remain available.
          workflows = files("ctlearn").joinpath("workflows")
          with as_file(workflows) as directory:
              subprocess.run(
-                 ["cwltool", str(directory / "workflow_train_and_predict.cwl"), "job.yaml"],
+                 ["cwltool", str(directory / "workflow_train_and_predict.cwl"),
+                  "train-and-predict.yaml"],
                  check=True,
              )
-
-      Or from the shell:
-
-      .. code-block:: shell
-
-         $ cwltool src/ctlearn/workflows/workflow_train_and_predict.cwl job.yaml
 
       .. note::
 

@@ -1,0 +1,15 @@
+{
+  "PredictCTLearnModel": {
+    "batch_size": 1,
+    "stack_telescope_images": false
+  },
+  "DLImageReader": {
+    "mode": "mono",
+    "focal_length_choice": "EQUIVALENT",
+    "allowed_tels": [7, 13, 15, 16, 17, 19],
+    "image_mapper_type": "OversamplingMapper"
+  },
+  "TableQualityQuery": {
+    "quality_criteria": []
+  }
+}

@@ -1,0 +1,27 @@
+signal_training_dl0:
+  - class: File
+    path: test-data/signal.simtel.gz
+background_training_dl0:
+  - class: File
+    path: test-data/background.simtel.zst
+test_dl0:
+  - class: File
+    path: test-data/signal.simtel.gz
+processing_config:
+  class: File
+  path: settings/processing.json
+waveform_flag: false
+framework: pytorch
+mode: mono
+type_training_config:
+  - class: File
+    path: settings/training.json
+energy_training_config:
+  - class: File
+    path: settings/training.json
+direction_training_config:
+  - class: File
+    path: settings/training.json
+prediction_config_files:
+  - class: File
+    path: settings/prediction.json

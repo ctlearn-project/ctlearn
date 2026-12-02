@@ -1,0 +1,10 @@
+{
+  "SimTelEventSource": {
+    "focal_length_choice": "EQUIVALENT"
+  },
+  "ProductMetadata": {
+    "instance": {
+      "site_id": "CTAO-South"
+    }
+  }
+}
