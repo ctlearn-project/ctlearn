@@ -7,7 +7,7 @@ doc: |
   Process signal and background training data from DL0 to DL1, merge each class
   separately, and train classification, energy and direction models. Mono uses
   camera direction; stereo uses sky direction. Signal is used for all three
-  models; background is used for classification only. Set ``waveforms`` to
+  models; background is used for classification only. Set ``waveform_flag`` to
   also process R1 waveforms (the DL1 images are always written); this requires
   mono mode and the waveform reader in the training configurations.
 requirements:
@@ -24,7 +24,7 @@ inputs:
   processing_config:
     type: File?
     doc: ctapipe-process configuration.
-  waveforms:
+  waveform_flag:
     type: boolean
     default: false
     doc: Also store R1 waveforms and train on them; DL1 images are always written. Mono mode only.
@@ -79,49 +79,62 @@ outputs:
   signal_processing_provenance:
     type: File[]
     outputSource: signal/processing_provenance
+    doc: ctapipe-process provenance logs for signal training files.
   background_processing_provenance:
     type: File[]
     outputSource: background/processing_provenance
+    doc: ctapipe-process provenance logs for background training files.
   signal_merge_provenance:
     type: File[]
     outputSource: signal/merge_provenance
+    doc: ctapipe-merge provenance logs for merged signal files.
   background_merge_provenance:
     type: File[]
     outputSource: background/merge_provenance
+    doc: ctapipe-merge provenance logs for merged background files.
   type_model:
     type: File?
     outputSource: train_type/trained_model
+    doc: Trained particle classification model file, if produced.
   energy_model:
     type: File?
     outputSource: train_energy/trained_model
+    doc: Trained energy regression model file, if produced.
   direction_model:
     type: File?
     outputSource: train_direction/trained_model
+    doc: Trained camera- or sky-direction regression model file, if produced.
   type_training:
     type: Directory
     outputSource: train_type/model_directory
+    doc: Classification training output directory, including model and logs.
   energy_training:
     type: Directory
     outputSource: train_energy/model_directory
+    doc: Energy training output directory, including model and logs.
   direction_training:
     type: Directory
     outputSource: train_direction/model_directory
+    doc: Direction training output directory, including model and logs.
   type_training_provenance:
     type: File?
     outputSource: train_type/provenance_log
+    doc: Classification training provenance log, if produced.
   energy_training_provenance:
     type: File?
     outputSource: train_energy/provenance_log
+    doc: Energy training provenance log, if produced.
   direction_training_provenance:
     type: File?
     outputSource: train_direction/provenance_log
+    doc: Direction training provenance log, if produced.
 steps:
   check:
     run: validate_data_mode.cwl
     in:
       mode: mode
-      waveforms: waveforms
-    out: [mode, waveforms]
+      waveform_flag: waveform_flag
+    out: [mode, waveform_flag]
   signal:
     run: workflow_process_and_merge.cwl
     in:
@@ -129,7 +142,7 @@ steps:
       prefix:
         default: signal
       processing_config: processing_config
-      waveforms: check/waveforms
+      waveform_flag: check/waveform_flag
       merge_config: merge_config
       merge_strategy: merge_strategy
       max_files_per_merge: max_files_per_merge
@@ -141,7 +154,7 @@ steps:
       prefix:
         default: background
       processing_config: processing_config
-      waveforms: check/waveforms
+      waveform_flag: check/waveform_flag
       merge_config: merge_config
       merge_strategy: merge_strategy
       max_files_per_merge: max_files_per_merge

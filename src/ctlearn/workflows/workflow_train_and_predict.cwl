@@ -27,7 +27,7 @@ inputs:
   processing_config:
     type: File?
     doc: ctapipe-process configuration used for training and test inputs.
-  waveforms:
+  waveform_flag:
     type: boolean
     default: false
     doc: Also use R1 waveforms; DL1 images are always written. Mono mode only.
@@ -86,56 +86,73 @@ outputs:
   signal_merge_provenance:
     type: File[]
     outputSource: training/signal_merge_provenance
+    doc: ctapipe-merge provenance logs for merged signal training files.
   background_merge_provenance:
     type: File[]
     outputSource: training/background_merge_provenance
+    doc: ctapipe-merge provenance logs for merged background training files.
   signal_processing_provenance:
     type: File[]
     outputSource: training/signal_processing_provenance
+    doc: ctapipe-process provenance logs for signal training files.
   background_processing_provenance:
     type: File[]
     outputSource: training/background_processing_provenance
+    doc: ctapipe-process provenance logs for background training files.
   type_model:
     type: File?
     outputSource: training/type_model
+    doc: Trained particle classification model file, if produced.
   energy_model:
     type: File?
     outputSource: training/energy_model
+    doc: Trained energy regression model file, if produced.
   direction_model:
     type: File?
     outputSource: training/direction_model
+    doc: Trained camera- or sky-direction regression model file, if produced.
   type_training:
     type: Directory
     outputSource: training/type_training
+    doc: Classification training output directory, including model and logs.
   energy_training:
     type: Directory
     outputSource: training/energy_training
+    doc: Energy training output directory, including model and logs.
   direction_training:
     type: Directory
     outputSource: training/direction_training
+    doc: Direction training output directory, including model and logs.
   type_training_provenance:
     type: File?
     outputSource: training/type_training_provenance
+    doc: Classification training provenance log, if produced.
   energy_training_provenance:
     type: File?
     outputSource: training/energy_training_provenance
+    doc: Energy training provenance log, if produced.
   direction_training_provenance:
     type: File?
     outputSource: training/direction_training_provenance
+    doc: Direction training provenance log, if produced.
   test_dl1:
     type: File[]
     outputSource: predict/dl1
+    doc: Processed DL1 files for the test inputs.
   test_dl2:
     type: File[]
     outputSource: predict/dl2
+    doc: DL2 prediction files for the test inputs.
   test_processing_provenance:
     type: File[]
     outputSource: predict/processing_provenance_log
+    doc: ctapipe-process provenance logs for the test inputs.
   test_prediction_provenance:
     type:
       type: array
       items: ["null", File]
     outputSource: predict/prediction_provenance_log
+    doc: CTLearn prediction provenance logs for the test inputs, if produced.
 steps:
   training:
     run: workflow_dl0_to_models.cwl
@@ -143,7 +160,7 @@ steps:
       signal_training_dl0: signal_training_dl0
       background_training_dl0: background_training_dl0
       processing_config: processing_config
-      waveforms: waveforms
+      waveform_flag: waveform_flag
       merge_config: merge_config
       merge_strategy: merge_strategy
       max_files_per_merge: max_files_per_merge
@@ -184,7 +201,7 @@ steps:
       dl1_filename: test_names/dl1_names
       dl2_filename: test_names/dl2_names
       processing_config: processing_config
-      waveforms: waveforms
+      waveform_flag: waveform_flag
       mode: mode
       prediction_config_files: prediction_config_files
       type_model: training/type_model

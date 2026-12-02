@@ -81,8 +81,8 @@ versions where specified. We recommend installing the latest releases.
 * ``tensorflow``>=2.18
 * ``keras``>=3.0
 * ``astropy``
-* ``ctapipe``>=0.29.0
-* ``dl1_data_handler``>=0.14.13,<0.15.0
+* ``ctapipe``>=0.33.0
+* ``dl1_data_handler``>=0.15.0
 * ``numba``
 * ``numpy``
 * ``pandas``

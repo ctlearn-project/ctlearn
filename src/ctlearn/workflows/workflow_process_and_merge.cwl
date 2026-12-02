@@ -8,7 +8,7 @@ doc: |
   ``ctapipe-process`` and merge the results with ``ctapipe-merge``. By default
   all processed files are merged into one file; set ``max_files_per_merge`` to
   create several merged files. Use this workflow once per dataset (for example
-  signal and background) so that classes stay separate. Set ``waveforms`` to
+  signal and background) so that classes stay separate. Set ``waveform_flag`` to
   also store R1 waveforms; the DL1 images are always written.
 requirements:
   ScatterFeatureRequirement: {}
@@ -24,7 +24,7 @@ inputs:
   processing_config:
     type: File?
     doc: ctapipe-process configuration.
-  waveforms:
+  waveform_flag:
     type: boolean
     default: false
     doc: Also store R1 waveforms; DL1 images are always written.
@@ -48,6 +48,7 @@ outputs:
   processing_provenance:
     type: File[]
     outputSource: process/provenance_log
+    doc: ctapipe-process provenance logs, one per input file.
   merged_dl1:
     type: File[]
     outputSource: merge/merged_output
@@ -55,6 +56,7 @@ outputs:
   merge_provenance:
     type: File[]
     outputSource: merge/provenance_log
+    doc: ctapipe-merge provenance logs, one per merged file.
 steps:
   names:
     run: dataset_output_names.cwl
@@ -70,7 +72,7 @@ steps:
       dl0: dl0_files
       dl1_filename: names/dl1_names
       processing_config: processing_config
-      write_r1_waveforms: waveforms
+      write_r1_waveforms: waveform_flag
     out: [dl1, provenance_log]
   batches:
     run: batch_training_data.cwl

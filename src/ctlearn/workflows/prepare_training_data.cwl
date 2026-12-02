@@ -9,11 +9,19 @@ doc: |
 requirements:
   InlineJavascriptRequirement: {}
 inputs:
-  signal: File[]
-  background: File[]
+  signal:
+    type: File[]
+    doc: Non-empty list of merged signal files.
+  background:
+    type: File[]
+    doc: Non-empty list of merged background files.
 outputs:
-  signal_directory: Directory
-  background_directory: Directory
+  signal_directory:
+    type: Directory
+    doc: Directory containing the uniquely named signal files.
+  background_directory:
+    type: Directory
+    doc: Directory containing the uniquely named background files.
 expression: |
   ${
     if (inputs.signal.length === 0 || inputs.background.length === 0) {
