@@ -1,0 +1,7 @@
+PyTorchDataset
+==============
+
+.. currentmodule:: ctlearn.io.pytorch.dataset
+
+.. autoclass:: PyTorchDataset
+   :show-inheritance:

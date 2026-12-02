@@ -1,0 +1,1337 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" data-theme="dark">
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>CWL Workflows &#8212; ctlearn 0.12.0 documentation</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "dark";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "dark";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="../_static/sg_gallery.css?v=c83e6b79" />
+    <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-binder.css?v=f4aeca0c" />
+    <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-dataframe.css?v=2082cf3c" />
+    <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
+    <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=6a604523" />
+    <link rel="stylesheet" type="text/css" href="../_static/ctlearn.css?v=cb75ed94" />
+    <link rel="stylesheet" type="text/css" href="../_static/zenodo-icon.css?v=3f44c43a" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=75c7c72ae941e8b558d8"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
+
+    <script src="../_static/documentation_options.js?v=61ccb1f1"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
+    <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../_static/design-tabs.js?v=fcb327ea"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'workflows/index';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.24.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://ctlearn-project.github.io/ctlearn/_static/switcher.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'v0.12.0';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            false;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="icon" href="../_static/ctlearn_favicon.ico"/>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="API Docs" href="../api-reference/index.html" />
+    <link rel="prev" title="Developer Guide" href="../developer-guide/index.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.12.0" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="dark">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+<aside class="bd-header-announcement" aria-label="Announcement">
+  <div class="bd-header-announcement__content">
+        <p>This is not production-ready code yet. Although stable
+        releases are available, users should expect changes to the code
+        before a 1.0 release arrives.</p>
+    </div>
+</aside>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+    
+    
+    
+    <img src="../_static/ctlearn_logo_transparent.png" class="logo__image only-dark" alt="ctlearn 0.12.0 documentation - Home"/>
+    <img src="../_static/ctlearn_logo_transparent.png" class="logo__image only-light pst-js-only" alt="ctlearn 0.12.0 documentation - Home"/>
+  
+  
+</a></div>
+    
+      <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../user-guide/index.html">
+    User Guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../developer-guide/index.html">
+    Developer Guide
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="#" aria-current="page">
+    CWL Workflows
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../api-reference/index.html">
+    API Docs
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../changelog.html">
+    Change Log
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Quick Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/ctlearn-project/ctlearn" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fab fa-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://pypi.org/project/ctlearn/" title="PyPI" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fab fa-python fa-lg" aria-hidden="true"></i><span class="visually-hidden">PyPI</span></a>
+        </li>
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://doi.org/10.5281/zenodo.3342952" title="Zenodo" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><img src="../_static/zenodo-icon-grey.ico" class="icon-link-image" alt="Zenodo"/></a>
+        </li>
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="mailto:tmiener@iaa.csic.es,d.nieto@ucm.es?subject=Request%20access%20to%20the%20CTLearn%20Slack%20workspace&body=Hello%20CTLearn%20maintainers%2C%0A%0AI%20would%20like%20to%20request%20access%20to%20the%20CTLearn%20Slack%20workspace.%0A" title="Request Slack access" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fab fa-slack fa-lg" aria-hidden="true"></i><span class="visually-hidden">Request Slack access</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar hide-on-wide">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../user-guide/index.html">
+    User Guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../developer-guide/index.html">
+    Developer Guide
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="#" aria-current="page">
+    CWL Workflows
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../api-reference/index.html">
+    API Docs
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../changelog.html">
+    Change Log
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Quick Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/ctlearn-project/ctlearn" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fab fa-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://pypi.org/project/ctlearn/" title="PyPI" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fab fa-python fa-lg" aria-hidden="true"></i><span class="visually-hidden">PyPI</span></a>
+        </li>
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://doi.org/10.5281/zenodo.3342952" title="Zenodo" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><img src="../_static/zenodo-icon-grey.ico" class="icon-link-image" alt="Zenodo"/></a>
+        </li>
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="mailto:tmiener@iaa.csic.es,d.nieto@ucm.es?subject=Request%20access%20to%20the%20CTLearn%20Slack%20workspace&body=Hello%20CTLearn%20maintainers%2C%0A%0AI%20would%20like%20to%20request%20access%20to%20the%20CTLearn%20Slack%20workspace.%0A" title="Request Slack access" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fab fa-slack fa-lg" aria-hidden="true"></i><span class="visually-hidden">Request Slack access</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">CWL Workflows</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="cwl-workflows">
+<span id="workflows"></span><h1>CWL Workflows<a class="headerlink" href="#cwl-workflows" title="Link to this heading">#</a></h1>
+<p>These higher-level CWL workflows combine CTLearn command-line tools into
+processing pipelines.</p>
+<p>For the individual CWL command-line tools and their input and output
+interfaces, see <a class="reference internal" href="../api-reference/cwl/index.html#cwl-tools"><span class="std std-ref">CWL Workflows (~ctlearn.workflows)</span></a>.</p>
+<p>The workflows build on each other. Select a tab to see the workflows:
+low-level processing, training, predicting, or the complete workflow
+that processes and trains on the training data and then processes
+and predicts the test data.</p>
+<p>The examples below require CTLearn (see <a class="reference internal" href="../user-guide/index.html#user-guide"><span class="std std-ref">User Guide</span></a> for installation instructions). Download the
+<a class="reference download internal" download="" href="../_downloads/efb708691992dfd7072d850e76bf2b8b/ctlearn-cwl-workflow-examples.zip"><code class="xref download docutils literal notranslate"><span class="pre">CWL</span> <span class="pre">workflows,</span> <span class="pre">example</span> <span class="pre">jobs</span> <span class="pre">and</span> <span class="pre">configurations</span></code></a>,
+then extract the ZIP and download the test data:</p>
+<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>unzip<span class="w"> </span>ctlearn-cwl-workflow-examples.zip<span class="w"> </span>-d<span class="w"> </span>ctlearn-cwl-workflow-examples
+$<span class="w"> </span><span class="nb">cd</span><span class="w"> </span>ctlearn-cwl-workflow-examples
+$<span class="w"> </span>mkdir<span class="w"> </span>-p<span class="w"> </span>test-data
+$<span class="w"> </span><span class="nv">DATA_URL</span><span class="o">=</span>https://minio-cta.zeuthen.desy.de/dpps-testdata-public/data/ctapipe-test-data/v1.1.0
+$<span class="w"> </span>curl<span class="w"> </span>-fL<span class="w"> </span><span class="s2">"</span><span class="nv">$DATA_URL</span><span class="s2">/gamma_test_large.simtel.gz"</span><span class="w"> </span>-o<span class="w"> </span>test-data/signal-train.simtel.gz
+$<span class="w"> </span>curl<span class="w"> </span>-fL<span class="w"> </span><span class="s2">"</span><span class="nv">$DATA_URL</span><span class="s2">/proton_20deg_0deg_run4___cta-prod5-paranal_desert-2147m-Paranal-dark-100evts.simtel.zst"</span><span class="w"> </span>-o<span class="w"> </span>test-data/background-train.simtel.zst
+$<span class="w"> </span>cp<span class="w"> </span>test-data/signal-train.simtel.gz<span class="w"> </span>test-data/testing.simtel.gz
+</pre></div>
+</div>
+<p>The jobs and configurations are based on the CI tests, not the dynamically
+generated test jobs themselves. They are small mono-mode examples using the
+same simulated data files as CI and one training epoch, not production
+configurations. File paths in the jobs are relative to the job file; keep the
+<code class="docutils literal notranslate"><span class="pre">test-data</span></code> and <code class="docutils literal notranslate"><span class="pre">settings</span></code> directories alongside them. Adapt the
+processing, telescope and reader settings when using other data or models.</p>
+<p>The prediction example also needs trained models. To produce the expected
+PyTorch model files, run the training job first:</p>
+<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>cwltool<span class="w"> </span>--outdir<span class="w"> </span>models<span class="w"> </span>workflows/workflow_dl0_to_models.cwl<span class="w"> </span>train.yaml
+</pre></div>
+</div>
+<p>Alternatively, edit the model paths in <code class="docutils literal notranslate"><span class="pre">predict.yaml</span></code> to point to compatible
+models. The complete workflow trains its own models.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p><code class="docutils literal notranslate"><span class="pre">testing.simtel.gz</span></code> is a copy of <code class="docutils literal notranslate"><span class="pre">signal-train.simtel.gz</span></code>: despite the
+different filenames, it contains the same events. This reuse tests workflow
+wiring, as in CI, but does not provide an independent performance evaluation.
+For a meaningful evaluation, replace the test input in <code class="docutils literal notranslate"><span class="pre">predict.yaml</span></code> or
+<code class="docutils literal notranslate"><span class="pre">train-and-predict.yaml</span></code> with an independent dataset.</p>
+</div>
+<p>Run the Python and shell examples below from the extracted
+<code class="docutils literal notranslate"><span class="pre">ctlearn-cwl-workflow-examples</span></code> directory. Keep the included <code class="docutils literal notranslate"><span class="pre">workflows</span></code>
+directory intact so relative step references remain available.</p>
+<p>For integration into higher-level packages such as DPPS or Datapipe, the
+Python examples also show how to locate the workflows in the installed
+<code class="docutils literal notranslate"><span class="pre">ctlearn</span></code> package. They use the downloaded job files here; a pipeline can
+provide its own compatible job file instead. Keep the <code class="docutils literal notranslate"><span class="pre">as_file</span></code> context
+open while the workflow runs so its relative step references remain available.</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-0" name="sd-tab-set-0" type="radio">
+<label aria-controls="sd-tab-item-0-content" class="sd-tab-label" for="sd-tab-item-0">
+Low-level processing</label><div class="sd-tab-content docutils" id="sd-tab-item-0-content">
+<p>This workflow processes one dataset (a list of input files) with
+<code class="docutils literal notranslate"><span class="pre">ctapipe-process</span></code> and merges the processed DL1 files. It is the building
+block that the training workflows run once for signal and once for
+background.</p>
+<div class="graphviz"><object data="../_images/graphviz-98afda1c184084b37f9bdc7f26698e2f02b33975.svg" type="image/svg+xml" class="graphviz">
+<p class="warning">CWL workflow graph for workflow_process_and_merge.cwl</p></object></div>
+<section id="workflow-process-and-merge">
+<h2>Process and merge a dataset<a class="headerlink" href="#workflow-process-and-merge" title="Link to this heading">#</a></h2>
+<p>Workflow: workflow_process_and_merge.cwl</p>
+<p>Process a non-empty list of input files from DL0 to DL1 with
+<code class="docutils literal notranslate"><span class="pre">ctapipe-process</span></code> and merge the results with <code class="docutils literal notranslate"><span class="pre">ctapipe-merge</span></code>. By default
+all processed files are merged into one file; set <code class="docutils literal notranslate"><span class="pre">max_files_per_merge</span></code> to
+create several merged files. Use this workflow once per dataset (for example
+signal and background) so that classes stay separate. Set <code class="docutils literal notranslate"><span class="pre">waveform_flag</span></code> to
+also store R1 waveforms; the DL1 images are always written.</p>
+<p class="rubric">Inputs</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>ID</p></th>
+<th class="head"><p>Type</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">dl0_files</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>Non-empty list of input files supported by an installed ctapipe event source.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">prefix</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">string</span></code></p></td>
+<td><p>Prefix of the processed and merged output filenames.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">processing_config</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File?</span></code></p></td>
+<td><p>ctapipe-process configuration.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">waveform_flag</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">boolean</span></code></p></td>
+<td><p>Also store R1 waveforms; DL1 images are always written.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">merge_config</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File?</span></code></p></td>
+<td><p>Optional ctapipe-merge configuration.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">merge_strategy</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">enum:</span> <span class="pre">events-multiple-obs,</span> <span class="pre">events-single-ob</span></code></p></td>
+<td><p>Merge strategy for compatible event files.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">max_files_per_merge</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">int?</span></code></p></td>
+<td><p>Maximum inputs per merged file; omit to merge all files.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p class="rubric">Outputs</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>ID</p></th>
+<th class="head"><p>Type</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">dl1</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>Processed files before merging.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">processing_provenance</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>ctapipe-process provenance logs, one per input file.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">merged_dl1</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>Merged files.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">merge_provenance</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>ctapipe-merge provenance logs, one per merged file.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<p>Run the downloaded workflow from the shell:</p>
+<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>cwltool<span class="w"> </span>workflows/workflow_process_and_merge.cwl<span class="w"> </span>process-and-merge.yaml
+</pre></div>
+</div>
+<p>Or run the downloaded workflow from Python:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">subprocess</span>
+
+<span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
+    <span class="p">[</span><span class="s2">"cwltool"</span><span class="p">,</span> <span class="s2">"workflows/workflow_process_and_merge.cwl"</span><span class="p">,</span>
+     <span class="s2">"process-and-merge.yaml"</span><span class="p">],</span>
+    <span class="n">check</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<span class="p">)</span>
+</pre></div>
+</div>
+<p>Or locate the installed workflow from Python:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">subprocess</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">importlib.resources</span><span class="w"> </span><span class="kn">import</span> <span class="n">as_file</span><span class="p">,</span> <span class="n">files</span>
+
+<span class="n">workflows</span> <span class="o">=</span> <span class="n">files</span><span class="p">(</span><span class="s2">"ctlearn"</span><span class="p">)</span><span class="o">.</span><span class="n">joinpath</span><span class="p">(</span><span class="s2">"workflows"</span><span class="p">)</span>
+<span class="k">with</span> <span class="n">as_file</span><span class="p">(</span><span class="n">workflows</span><span class="p">)</span> <span class="k">as</span> <span class="n">directory</span><span class="p">:</span>
+    <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
+        <span class="p">[</span><span class="s2">"cwltool"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">directory</span> <span class="o">/</span> <span class="s2">"workflow_process_and_merge.cwl"</span><span class="p">),</span>
+         <span class="s2">"process-and-merge.yaml"</span><span class="p">],</span>
+        <span class="n">check</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="p">)</span>
+</pre></div>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Set <code class="docutils literal notranslate"><span class="pre">waveform_flag</span></code> to <code class="docutils literal notranslate"><span class="pre">true</span></code> to write R1 waveforms alongside the DL1
+images. CTLearn’s waveform reader supports only mono mode. The
+processed and merged files retain the <code class="docutils literal notranslate"><span class="pre">.dl1.h5</span></code> suffix and contain
+the waveforms, DL1 images and DL1 parameters.</p>
+</div>
+</div>
+<input id="sd-tab-item-1" name="sd-tab-set-0" type="radio">
+<label aria-controls="sd-tab-item-1-content" class="sd-tab-label" for="sd-tab-item-1">
+Training</label><div class="sd-tab-content docutils" id="sd-tab-item-1-content">
+<p>This workflow processes separate signal and background training input lists,
+merges each class separately, and trains classification, energy and direction
+models, without running prediction. Mono uses camera direction; stereo uses
+sky direction. Configure all training steps consistently with the selected
+mode and dataset.</p>
+<p>By default, all processed files of each class are merged into one file. Set
+<code class="docutils literal notranslate"><span class="pre">max_files_per_merge</span></code> to a positive integer to limit the number of input
+files per merged output. <code class="docutils literal notranslate"><span class="pre">merge_strategy</span></code> defaults to
+<code class="docutils literal notranslate"><span class="pre">events-multiple-obs</span></code>; choose <code class="docutils literal notranslate"><span class="pre">events-single-ob</span></code> for consecutive chunks
+of one observation block. Inputs within each batch must satisfy the selected
+ctapipe merge strategy and have compatible subarray and data schemas. An
+optional <code class="docutils literal notranslate"><span class="pre">merge_config</span></code> configures ctapipe-merge; preserve the DL1 images
+and other information required for training. The merged files and their
+provenance logs are available as workflow outputs.</p>
+<p>The workflow uses CWL JavaScript expressions. With cwltool, Node.js must be
+available on <code class="docutils literal notranslate"><span class="pre">PATH</span></code> (or cwltool must be able to run its Node.js container).
+The input format also requires a suitable ctapipe event-source plugin.</p>
+<div class="graphviz"><object data="../_images/graphviz-536df5acc29377b649b3337deda1945ef563986a.svg" type="image/svg+xml" class="graphviz">
+<p class="warning">CWL workflow graph for workflow_dl0_to_models.cwl</p></object></div>
+<section id="workflow-dl0-to-models">
+<h2>Process, merge and train with CTLearn<a class="headerlink" href="#workflow-dl0-to-models" title="Link to this heading">#</a></h2>
+<p>Workflow: workflow_dl0_to_models.cwl</p>
+<p>Process signal and background training data from DL0 to DL1, merge each class
+separately, and train classification, energy and direction models. Mono uses
+camera direction; stereo uses sky direction. Signal is used for all three
+models; background is used for classification only. Set <code class="docutils literal notranslate"><span class="pre">waveform_flag</span></code> to
+also process R1 waveforms (the DL1 images are always written); this requires
+mono mode and the waveform reader in the training configurations.</p>
+<p class="rubric">Inputs</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>ID</p></th>
+<th class="head"><p>Type</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">signal_training_dl0</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>Non-empty list of signal training input files.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">background_training_dl0</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>Non-empty list of background training input files.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">processing_config</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File?</span></code></p></td>
+<td><p>ctapipe-process configuration.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">waveform_flag</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">boolean</span></code></p></td>
+<td><p>Also store R1 waveforms and train on them; DL1 images are always written. Mono mode only.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">merge_config</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File?</span></code></p></td>
+<td><p>Optional ctapipe-merge configuration for training inputs.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">merge_strategy</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">enum:</span> <span class="pre">events-multiple-obs,</span> <span class="pre">events-single-ob</span></code></p></td>
+<td><p>Merge strategy for compatible training event files.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">max_files_per_merge</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">int?</span></code></p></td>
+<td><p>Maximum inputs per merged file; omit to merge all files of each class.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">framework</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">enum:</span> <span class="pre">keras,</span> <span class="pre">pytorch</span></code></p></td>
+<td><p>Training framework, keras or pytorch.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">mode</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">enum:</span> <span class="pre">mono,</span> <span class="pre">stereo</span></code></p></td>
+<td><p>Reconstruction mode, mono or stereo; the configurations must match.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">type_training_config</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>Classification training configuration files.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">energy_training_config</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>Energy training configuration files.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">direction_training_config</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>Direction training configuration files.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p class="rubric">Outputs</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>ID</p></th>
+<th class="head"><p>Type</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">signal_dl1</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>Processed signal training files.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">background_dl1</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>Processed background training files.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">merged_signal_dl1</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>Merged signal files used for training.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">merged_background_dl1</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>Merged background files used for training.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">signal_processing_provenance</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>ctapipe-process provenance logs for signal training files.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">background_processing_provenance</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>ctapipe-process provenance logs for background training files.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">signal_merge_provenance</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>ctapipe-merge provenance logs for merged signal files.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">background_merge_provenance</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>ctapipe-merge provenance logs for merged background files.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">type_model</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File?</span></code></p></td>
+<td><p>Trained particle classification model file, if produced.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">energy_model</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File?</span></code></p></td>
+<td><p>Trained energy regression model file, if produced.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">direction_model</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File?</span></code></p></td>
+<td><p>Trained camera- or sky-direction regression model file, if produced.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">type_training</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Directory</span></code></p></td>
+<td><p>Classification training output directory, including model and logs.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">energy_training</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Directory</span></code></p></td>
+<td><p>Energy training output directory, including model and logs.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">direction_training</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Directory</span></code></p></td>
+<td><p>Direction training output directory, including model and logs.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">type_training_provenance</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File?</span></code></p></td>
+<td><p>Classification training provenance log, if produced.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">energy_training_provenance</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File?</span></code></p></td>
+<td><p>Energy training provenance log, if produced.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">direction_training_provenance</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File?</span></code></p></td>
+<td><p>Direction training provenance log, if produced.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<p>Run the downloaded workflow from the shell:</p>
+<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>cwltool<span class="w"> </span>workflows/workflow_dl0_to_models.cwl<span class="w"> </span>train.yaml
+</pre></div>
+</div>
+<p>Or run the downloaded workflow from Python:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">subprocess</span>
+
+<span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
+    <span class="p">[</span><span class="s2">"cwltool"</span><span class="p">,</span> <span class="s2">"workflows/workflow_dl0_to_models.cwl"</span><span class="p">,</span> <span class="s2">"train.yaml"</span><span class="p">],</span>
+    <span class="n">check</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<span class="p">)</span>
+</pre></div>
+</div>
+<p>Or locate the installed workflow from Python:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">subprocess</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">importlib.resources</span><span class="w"> </span><span class="kn">import</span> <span class="n">as_file</span><span class="p">,</span> <span class="n">files</span>
+
+<span class="n">workflows</span> <span class="o">=</span> <span class="n">files</span><span class="p">(</span><span class="s2">"ctlearn"</span><span class="p">)</span><span class="o">.</span><span class="n">joinpath</span><span class="p">(</span><span class="s2">"workflows"</span><span class="p">)</span>
+<span class="k">with</span> <span class="n">as_file</span><span class="p">(</span><span class="n">workflows</span><span class="p">)</span> <span class="k">as</span> <span class="n">directory</span><span class="p">:</span>
+    <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
+        <span class="p">[</span><span class="s2">"cwltool"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">directory</span> <span class="o">/</span> <span class="s2">"workflow_dl0_to_models.cwl"</span><span class="p">),</span>
+         <span class="s2">"train.yaml"</span><span class="p">],</span>
+        <span class="n">check</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="p">)</span>
+</pre></div>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Set <code class="docutils literal notranslate"><span class="pre">waveform_flag</span></code> to <code class="docutils literal notranslate"><span class="pre">true</span></code> to write R1 waveforms alongside the DL1
+images, and select <code class="docutils literal notranslate"><span class="pre">dl1dh_reader_type:</span> <span class="pre">DLWaveformReader</span></code> in the
+training configuration. Waveforms are supported only in mono mode;
+combining <code class="docutils literal notranslate"><span class="pre">waveform_flag</span></code> with stereo mode fails before processing.
+Processed and merged files retain the <code class="docutils literal notranslate"><span class="pre">.dl1.h5</span></code> suffix and contain
+the waveforms, DL1 images and DL1 parameters.</p>
+</div>
+</div>
+<input id="sd-tab-item-2" name="sd-tab-set-0" type="radio">
+<label aria-controls="sd-tab-item-2-content" class="sd-tab-label" for="sd-tab-item-2">
+Prediction</label><div class="sd-tab-content docutils" id="sd-tab-item-2-content">
+<p>This workflow processes one input file with <code class="docutils literal notranslate"><span class="pre">ctapipe-process</span></code> and passes
+the resulting DL1 images to the CTLearn prediction tool. The processing and
+prediction configurations must be compatible with the input data and trained
+models. The corresponding ctapipe event-source plugin must be installed.</p>
+<div class="graphviz"><object data="../_images/graphviz-9de11967d0d44849d896a54d787f0fa015959dc4.svg" type="image/svg+xml" class="graphviz">
+<p class="warning">CWL workflow graph for workflow_dl0_to_dl2.cwl</p></object></div>
+<section id="workflow-dl0-to-dl2">
+<h2>Process DL0 to DL2 with CTLearn<a class="headerlink" href="#workflow-dl0-to-dl2" title="Link to this heading">#</a></h2>
+<p>Workflow: workflow_dl0_to_dl2.cwl</p>
+<p>Process a single input file to DL1 using ctapipe-process, then predict DL2
+using trained CTLearn models. The DL1 and DL2 files and both provenance
+logs are returned. The prediction configuration must match the models and
+the data produced by the processing configuration. Set <code class="docutils literal notranslate"><span class="pre">waveform_flag</span></code> to
+also process R1 waveforms (the DL1 images are always written); this requires
+mono mode and a waveform reader in the prediction configuration.</p>
+<p class="rubric">Inputs</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>ID</p></th>
+<th class="head"><p>Type</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">dl0</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File</span></code></p></td>
+<td><p>Input data file supported by an installed ctapipe event source.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">processing_config</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File?</span></code></p></td>
+<td><p>Configuration for ctapipe-process.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">waveform_flag</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">boolean</span></code></p></td>
+<td><p>Also store and use R1 waveforms; DL1 images are always written. Mono mode only.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mode</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">enum:</span> <span class="pre">mono,</span> <span class="pre">stereo</span></code></p></td>
+<td><p>Select monoscopic or stereoscopic prediction.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">prediction_config_files</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>CTLearn prediction and data reader configuration files.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">type_model</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File?</span></code></p></td>
+<td><p>Trained particle classification model.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">energy_model</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File?</span></code></p></td>
+<td><p>Trained energy regression model.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">cameradirection_model</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File?</span></code></p></td>
+<td><p>Trained camera-coordinate direction model.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">skydirection_model</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File?</span></code></p></td>
+<td><p>Trained sky-coordinate direction model.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">dl1_filename</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">string</span></code></p></td>
+<td><p>Filename for the generated DL1 file.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">dl2_filename</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">string</span></code></p></td>
+<td><p>Filename for the generated DL2 file.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p class="rubric">Outputs</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>ID</p></th>
+<th class="head"><p>Type</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">dl1</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File</span></code></p></td>
+<td><p>Generated DL1 HDF5 data.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">dl2</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File</span></code></p></td>
+<td><p>Generated DL2 HDF5 predictions.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">processing_provenance_log</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File</span></code></p></td>
+<td><p>ctapipe-process provenance log.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">prediction_provenance_log</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File?</span></code></p></td>
+<td><p>CTLearn prediction provenance log.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<p>Run the downloaded workflow from the shell:</p>
+<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>cwltool<span class="w"> </span>workflows/workflow_dl0_to_dl2.cwl<span class="w"> </span>predict.yaml
+</pre></div>
+</div>
+<p>Or run the downloaded workflow from Python:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">subprocess</span>
+
+<span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
+    <span class="p">[</span><span class="s2">"cwltool"</span><span class="p">,</span> <span class="s2">"workflows/workflow_dl0_to_dl2.cwl"</span><span class="p">,</span> <span class="s2">"predict.yaml"</span><span class="p">],</span>
+    <span class="n">check</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<span class="p">)</span>
+</pre></div>
+</div>
+<p>Or locate the installed workflow from Python:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">subprocess</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">importlib.resources</span><span class="w"> </span><span class="kn">import</span> <span class="n">as_file</span><span class="p">,</span> <span class="n">files</span>
+
+<span class="n">workflows</span> <span class="o">=</span> <span class="n">files</span><span class="p">(</span><span class="s2">"ctlearn"</span><span class="p">)</span><span class="o">.</span><span class="n">joinpath</span><span class="p">(</span><span class="s2">"workflows"</span><span class="p">)</span>
+<span class="k">with</span> <span class="n">as_file</span><span class="p">(</span><span class="n">workflows</span><span class="p">)</span> <span class="k">as</span> <span class="n">directory</span><span class="p">:</span>
+    <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
+        <span class="p">[</span><span class="s2">"cwltool"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">directory</span> <span class="o">/</span> <span class="s2">"workflow_dl0_to_dl2.cwl"</span><span class="p">),</span>
+         <span class="s2">"predict.yaml"</span><span class="p">],</span>
+        <span class="n">check</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="p">)</span>
+</pre></div>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Set <code class="docutils literal notranslate"><span class="pre">waveform_flag</span></code> to <code class="docutils literal notranslate"><span class="pre">true</span></code> to write R1 waveforms alongside the DL1
+images, and select <code class="docutils literal notranslate"><span class="pre">dl1dh_reader_type:</span> <span class="pre">DLWaveformReader</span></code> in the
+prediction configuration. Waveforms are supported only in mono mode;
+combining <code class="docutils literal notranslate"><span class="pre">waveform_flag</span></code> with stereo mode fails before processing.</p>
+</div>
+</div>
+<input id="sd-tab-item-3" name="sd-tab-set-0" type="radio">
+<label aria-controls="sd-tab-item-3-content" class="sd-tab-label" for="sd-tab-item-3">
+Complete workflow</label><div class="sd-tab-content docutils" id="sd-tab-item-3-content">
+<p>This workflow runs the process, merge and train workflow, then processes each
+separately supplied test input to DL2 with the trained models. Supply
+independent training and test datasets: the workflow does not split data or
+detect overlapping events. Configure all training and prediction steps
+consistently with the selected mode and dataset. The training merge options
+and outputs are those of the process, merge and train workflow.</p>
+<p>The same Node.js and event-source plugin requirements apply.</p>
+<div class="graphviz"><object data="../_images/graphviz-d3bde431ff8be17f3c4d8895ee32566d02ccba02.svg" type="image/svg+xml" class="graphviz">
+<p class="warning">CWL workflow graph for workflow_train_and_predict.cwl</p></object></div>
+<section id="workflow-train-and-predict">
+<h2>Process, train and predict with CTLearn<a class="headerlink" href="#workflow-train-and-predict" title="Link to this heading">#</a></h2>
+<p>Workflow: workflow_train_and_predict.cwl</p>
+<p>Process and merge signal and background training data from DL0 to DL1, train
+classification, energy and direction models, and apply them to separately
+supplied test data processed from DL0 to DL2. Mono uses camera direction;
+stereo uses sky direction. Supply independent training and test data and
+compatible processing, training and prediction configurations.</p>
+<p class="rubric">Inputs</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>ID</p></th>
+<th class="head"><p>Type</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">signal_training_dl0</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>Non-empty list of signal training input files.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">background_training_dl0</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>Non-empty list of background training input files.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">test_dl0</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>Non-empty list of independent test input files.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">processing_config</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File?</span></code></p></td>
+<td><p>ctapipe-process configuration used for training and test inputs.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">waveform_flag</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">boolean</span></code></p></td>
+<td><p>Also use R1 waveforms; DL1 images are always written. Mono mode only.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">merge_config</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File?</span></code></p></td>
+<td><p>Optional ctapipe-merge configuration for training inputs.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">merge_strategy</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">enum:</span> <span class="pre">events-multiple-obs,</span> <span class="pre">events-single-ob</span></code></p></td>
+<td><p>Merge strategy for compatible training event files.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">max_files_per_merge</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">int?</span></code></p></td>
+<td><p>Maximum inputs per merged file; omit to merge all files of each class.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">framework</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">enum:</span> <span class="pre">keras,</span> <span class="pre">pytorch</span></code></p></td>
+<td><p>Training framework, keras or pytorch.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mode</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">enum:</span> <span class="pre">mono,</span> <span class="pre">stereo</span></code></p></td>
+<td><p>Prediction mode, mono or stereo; the configurations must match.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">type_training_config</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>Classification training configuration files.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">energy_training_config</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>Energy training configuration files.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">direction_training_config</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>Direction training configuration files.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">prediction_config_files</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>CTLearn prediction configuration files.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p class="rubric">Outputs</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>ID</p></th>
+<th class="head"><p>Type</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">signal_dl1</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>Processed signal training files.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">background_dl1</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>Processed background training files.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">merged_signal_dl1</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>Merged signal files used for training.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">merged_background_dl1</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>Merged background files used for training.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">signal_merge_provenance</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>ctapipe-merge provenance logs for merged signal training files.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">background_merge_provenance</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>ctapipe-merge provenance logs for merged background training files.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">signal_processing_provenance</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>ctapipe-process provenance logs for signal training files.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">background_processing_provenance</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>ctapipe-process provenance logs for background training files.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">type_model</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File?</span></code></p></td>
+<td><p>Trained particle classification model file, if produced.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">energy_model</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File?</span></code></p></td>
+<td><p>Trained energy regression model file, if produced.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">direction_model</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File?</span></code></p></td>
+<td><p>Trained camera- or sky-direction regression model file, if produced.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">type_training</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Directory</span></code></p></td>
+<td><p>Classification training output directory, including model and logs.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">energy_training</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Directory</span></code></p></td>
+<td><p>Energy training output directory, including model and logs.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">direction_training</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Directory</span></code></p></td>
+<td><p>Direction training output directory, including model and logs.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">type_training_provenance</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File?</span></code></p></td>
+<td><p>Classification training provenance log, if produced.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">energy_training_provenance</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File?</span></code></p></td>
+<td><p>Energy training provenance log, if produced.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">direction_training_provenance</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File?</span></code></p></td>
+<td><p>Direction training provenance log, if produced.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">test_dl1</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>Processed DL1 files for the test inputs.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">test_dl2</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>DL2 prediction files for the test inputs.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">test_processing_provenance</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">File[]</span></code></p></td>
+<td><p>ctapipe-process provenance logs for the test inputs.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">test_prediction_provenance</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">null</span> <span class="pre">|</span> <span class="pre">File[]</span></code></p></td>
+<td><p>CTLearn prediction provenance logs for the test inputs, if produced.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<p>Run the downloaded workflow from the shell:</p>
+<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>cwltool<span class="w"> </span>workflows/workflow_train_and_predict.cwl<span class="w"> </span>train-and-predict.yaml
+</pre></div>
+</div>
+<p>Or run the downloaded workflow from Python:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">subprocess</span>
+
+<span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
+    <span class="p">[</span><span class="s2">"cwltool"</span><span class="p">,</span> <span class="s2">"workflows/workflow_train_and_predict.cwl"</span><span class="p">,</span>
+     <span class="s2">"train-and-predict.yaml"</span><span class="p">],</span>
+    <span class="n">check</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<span class="p">)</span>
+</pre></div>
+</div>
+<p>Or locate the installed workflow from Python:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">subprocess</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">importlib.resources</span><span class="w"> </span><span class="kn">import</span> <span class="n">as_file</span><span class="p">,</span> <span class="n">files</span>
+
+<span class="n">workflows</span> <span class="o">=</span> <span class="n">files</span><span class="p">(</span><span class="s2">"ctlearn"</span><span class="p">)</span><span class="o">.</span><span class="n">joinpath</span><span class="p">(</span><span class="s2">"workflows"</span><span class="p">)</span>
+<span class="k">with</span> <span class="n">as_file</span><span class="p">(</span><span class="n">workflows</span><span class="p">)</span> <span class="k">as</span> <span class="n">directory</span><span class="p">:</span>
+    <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
+        <span class="p">[</span><span class="s2">"cwltool"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">directory</span> <span class="o">/</span> <span class="s2">"workflow_train_and_predict.cwl"</span><span class="p">),</span>
+         <span class="s2">"train-and-predict.yaml"</span><span class="p">],</span>
+        <span class="n">check</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="p">)</span>
+</pre></div>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Set <code class="docutils literal notranslate"><span class="pre">waveform_flag</span></code> to <code class="docutils literal notranslate"><span class="pre">true</span></code> to write R1 waveforms alongside the DL1
+images, and select <code class="docutils literal notranslate"><span class="pre">dl1dh_reader_type:</span> <span class="pre">DLWaveformReader</span></code> in both the
+training and prediction configurations. Waveforms are supported only
+in mono mode; combining <code class="docutils literal notranslate"><span class="pre">waveform_flag</span></code> with stereo mode fails before
+processing. Processed and merged files retain the <code class="docutils literal notranslate"><span class="pre">.dl1.h5</span></code> suffix
+and contain the waveforms, DL1 images and DL1 parameters.</p>
+</div>
+</div>
+</div>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="../developer-guide/index.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Developer Guide</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="../api-reference/index.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">API Docs</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright CTLearn devs.  Last updated 02 Dec 2026 14:08.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.1.1.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.24.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>
