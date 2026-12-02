@@ -1,9 +1,9 @@
 signal_training_dl0:
   - class: File
-    path: test-data/signal.simtel.gz
+    path: test-data/signal-train.simtel.gz
 background_training_dl0:
   - class: File
-    path: test-data/background.simtel.zst
+    path: test-data/background-train.simtel.zst
 processing_config:
   class: File
   path: settings/processing.json

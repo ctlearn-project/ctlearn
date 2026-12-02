@@ -27,8 +27,9 @@ then extract the ZIP and download the test data:
    $ cd ctlearn-cwl-workflow-examples
    $ mkdir -p test-data
    $ DATA_URL=https://minio-cta.zeuthen.desy.de/dpps-testdata-public/data/ctapipe-test-data/v1.1.0
-   $ curl -fL "$DATA_URL/gamma_test_large.simtel.gz" -o test-data/signal.simtel.gz
-   $ curl -fL "$DATA_URL/proton_20deg_0deg_run4___cta-prod5-paranal_desert-2147m-Paranal-dark-100evts.simtel.zst" -o test-data/background.simtel.zst
+   $ curl -fL "$DATA_URL/gamma_test_large.simtel.gz" -o test-data/signal-train.simtel.gz
+   $ curl -fL "$DATA_URL/proton_20deg_0deg_run4___cta-prod5-paranal_desert-2147m-Paranal-dark-100evts.simtel.zst" -o test-data/background-train.simtel.zst
+   $ cp test-data/signal-train.simtel.gz test-data/testing.simtel.gz
 
 The jobs and configurations are based on the CI tests, not the dynamically
 generated test jobs themselves. They are small mono-mode examples using the
@@ -49,10 +50,11 @@ models. The complete workflow trains its own models.
 
 .. warning::
 
-   The examples reuse the signal training sample for prediction, as CI does
-   for testing workflow wiring. The results are not an independent performance
-   evaluation. For a meaningful evaluation, replace the test input path in
-   ``predict.yaml`` or ``train-and-predict.yaml`` with an independent dataset.
+   ``testing.simtel.gz`` is a copy of ``signal-train.simtel.gz``: despite the
+   different filenames, it contains the same events. This reuse tests workflow
+   wiring, as in CI, but does not provide an independent performance evaluation.
+   For a meaningful evaluation, replace the test input in ``predict.yaml`` or
+   ``train-and-predict.yaml`` with an independent dataset.
 
 Run the Python and shell examples below from the extracted
 ``ctlearn-cwl-workflow-examples`` directory. Keep the included ``workflows``
