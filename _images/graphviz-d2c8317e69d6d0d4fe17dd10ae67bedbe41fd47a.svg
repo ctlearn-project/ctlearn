@@ -44,13 +44,13 @@
 <text text-anchor="middle" x="838" y="-126.8" font-family="Times,serif" font-size="14.00">Predict with CTLearn Deep Learning Models</text>
 </g>
 <!-- check&#45;&gt;dl1_to_dl2 -->
-<g id="edge3" class="edge">
+<g id="edge2" class="edge">
 <title>check&#45;&gt;dl1_to_dl2</title>
 <path fill="none" stroke="black" d="M541.86,-258.42C603.5,-232 721.78,-181.31 788.7,-152.63"/>
 <polygon fill="black" stroke="black" points="790.38,-155.72 798.19,-148.56 787.62,-149.28 790.38,-155.72"/>
 </g>
 <!-- dl0_to_dl1&#45;&gt;dl1_to_dl2 -->
-<g id="edge2" class="edge">
+<g id="edge3" class="edge">
 <title>dl0_to_dl1&#45;&gt;dl1_to_dl2</title>
 <path fill="none" stroke="black" d="M468.24,-189.97C538.01,-178.94 640.59,-162.72 720.02,-150.16"/>
 <polygon fill="black" stroke="black" points="720.75,-153.58 730.08,-148.57 719.65,-146.67 720.75,-153.58"/>

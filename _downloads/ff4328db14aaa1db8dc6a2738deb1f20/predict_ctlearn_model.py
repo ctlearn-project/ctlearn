@@ -307,22 +307,14 @@ proton_pytorch_events = read_valid_telescope_events(
     PREDICTION_DIR / "proton_with_images_01.pytorch.ctlearn.dl2.h5"
 )
 
-gamma_keras_predictions = np.asarray(
-    gamma_keras_events["CTLearnClassifier_tel_prediction"]
-)
-proton_keras_predictions = np.asarray(
-    proton_keras_events["CTLearnClassifier_tel_prediction"]
-)
-gamma_pytorch_predictions = np.asarray(
+gamma_scores = np.asarray(gamma_keras_events["CTLearnClassifier_tel_prediction"])
+proton_scores = np.asarray(proton_keras_events["CTLearnClassifier_tel_prediction"])
+gamma_pytorch_scores = np.asarray(
     gamma_pytorch_events["CTLearnClassifier_tel_prediction"]
 )
-proton_pytorch_predictions = np.asarray(
+proton_pytorch_scores = np.asarray(
     proton_pytorch_events["CTLearnClassifier_tel_prediction"]
 )
-gamma_scores = gamma_keras_predictions[gamma_keras_predictions != 0.0]
-proton_scores = proton_keras_predictions[proton_keras_predictions != 0.0]
-gamma_pytorch_scores = gamma_pytorch_predictions[gamma_pytorch_predictions != 0.0]
-proton_pytorch_scores = proton_pytorch_predictions[proton_pytorch_predictions != 0.0]
 
 reco_energy = np.asarray(gamma_keras_events["CTLearnRegressor_tel_energy"])
 true_energy = np.asarray(gamma_keras_events["true_energy"])
@@ -366,9 +358,7 @@ torch_y_true = np.concatenate(
 torch_y_score = np.concatenate([gamma_pytorch_scores, proton_pytorch_scores])
 torch_fpr, torch_tpr, _ = roc_curve(torch_y_true, torch_y_score)
 torch_roc_auc = auc(torch_fpr, torch_tpr)
-gamma_energy_auc = true_energy[gamma_keras_predictions != 0.0]
-proton_energy_auc = proton_true_energy[proton_keras_predictions != 0.0]
-true_energy_auc = np.concatenate([gamma_energy_auc, proton_energy_auc])
+true_energy_auc = np.concatenate([true_energy, proton_true_energy])
 energy_bins_auc = np.logspace(np.log10(0.03), np.log10(100), 15) * u.TeV
 energy_bins_auc, auc_scores = ctaplot.roc_auc_per_energy(
     true_type=y_true,
@@ -376,12 +366,8 @@ energy_bins_auc, auc_scores = ctaplot.roc_auc_per_energy(
     true_energy=true_energy_auc * u.TeV,
     energy_bins=energy_bins_auc,
 )
-gamma_pytorch_energy_auc = np.asarray(gamma_pytorch_events["true_energy"])[
-    gamma_pytorch_predictions != 0.0
-]
-proton_pytorch_energy_auc = np.asarray(proton_pytorch_events["true_energy"])[
-    proton_pytorch_predictions != 0.0
-]
+gamma_pytorch_energy_auc = np.asarray(gamma_pytorch_events["true_energy"])
+proton_pytorch_energy_auc = np.asarray(proton_pytorch_events["true_energy"])
 pytorch_true_energy_auc = np.concatenate(
     [gamma_pytorch_energy_auc, proton_pytorch_energy_auc]
 )

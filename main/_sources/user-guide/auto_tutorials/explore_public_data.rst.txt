@@ -154,6 +154,7 @@ produce calibrated waveforms and images for the monoscopic examples.
  .. code-block:: none
 
     Using existing download: /home/runner/.cache/ctlearn/tutorial-data/gamma_prod5.simtel.zst
+    Using existing processed file: /home/runner/.cache/ctlearn/tutorial-data/gamma_prod5-max500.r1.dl1.h5
 
 
 
@@ -446,42 +447,42 @@ each telescope type.
            </style>
 
            <div class="animation">
-             <img id="_anim_imga45a6291079649b096b72b7cdb0bfffc">
+             <img id="_anim_img8b82190eba514b82b86ad8fd2ccc9f49">
              <div class="anim-controls">
-               <input id="_anim_slidera45a6291079649b096b72b7cdb0bfffc" type="range" class="anim-slider"
+               <input id="_anim_slider8b82190eba514b82b86ad8fd2ccc9f49" type="range" class="anim-slider"
                       name="points" min="0" max="1" step="1" value="0"
-                      oninput="anima45a6291079649b096b72b7cdb0bfffc.set_frame(parseInt(this.value));">
+                      oninput="anim8b82190eba514b82b86ad8fd2ccc9f49.set_frame(parseInt(this.value));">
                <div class="anim-buttons">
-                 <button title="Decrease speed" aria-label="Decrease speed" onclick="anima45a6291079649b096b72b7cdb0bfffc.slower()">
+                 <button title="Decrease speed" aria-label="Decrease speed" onclick="anim8b82190eba514b82b86ad8fd2ccc9f49.slower()">
                      <i class="fa fa-minus"></i></button>
-                 <button title="First frame" aria-label="First frame" onclick="anima45a6291079649b096b72b7cdb0bfffc.first_frame()">
+                 <button title="First frame" aria-label="First frame" onclick="anim8b82190eba514b82b86ad8fd2ccc9f49.first_frame()">
                    <i class="fa fa-fast-backward"></i></button>
-                 <button title="Previous frame" aria-label="Previous frame" onclick="anima45a6291079649b096b72b7cdb0bfffc.previous_frame()">
+                 <button title="Previous frame" aria-label="Previous frame" onclick="anim8b82190eba514b82b86ad8fd2ccc9f49.previous_frame()">
                      <i class="fa fa-step-backward"></i></button>
-                 <button title="Play backwards" aria-label="Play backwards" onclick="anima45a6291079649b096b72b7cdb0bfffc.reverse_animation()">
+                 <button title="Play backwards" aria-label="Play backwards" onclick="anim8b82190eba514b82b86ad8fd2ccc9f49.reverse_animation()">
                      <i class="fa fa-play fa-flip-horizontal"></i></button>
-                 <button title="Pause" aria-label="Pause" onclick="anima45a6291079649b096b72b7cdb0bfffc.pause_animation()">
+                 <button title="Pause" aria-label="Pause" onclick="anim8b82190eba514b82b86ad8fd2ccc9f49.pause_animation()">
                      <i class="fa fa-pause"></i></button>
-                 <button title="Play" aria-label="Play" onclick="anima45a6291079649b096b72b7cdb0bfffc.play_animation()">
+                 <button title="Play" aria-label="Play" onclick="anim8b82190eba514b82b86ad8fd2ccc9f49.play_animation()">
                      <i class="fa fa-play"></i></button>
-                 <button title="Next frame" aria-label="Next frame" onclick="anima45a6291079649b096b72b7cdb0bfffc.next_frame()">
+                 <button title="Next frame" aria-label="Next frame" onclick="anim8b82190eba514b82b86ad8fd2ccc9f49.next_frame()">
                      <i class="fa fa-step-forward"></i></button>
-                 <button title="Last frame" aria-label="Last frame" onclick="anima45a6291079649b096b72b7cdb0bfffc.last_frame()">
+                 <button title="Last frame" aria-label="Last frame" onclick="anim8b82190eba514b82b86ad8fd2ccc9f49.last_frame()">
                      <i class="fa fa-fast-forward"></i></button>
-                 <button title="Increase speed" aria-label="Increase speed" onclick="anima45a6291079649b096b72b7cdb0bfffc.faster()">
+                 <button title="Increase speed" aria-label="Increase speed" onclick="anim8b82190eba514b82b86ad8fd2ccc9f49.faster()">
                      <i class="fa fa-plus"></i></button>
                </div>
-               <form title="Repetition mode" aria-label="Repetition mode" action="#n" name="_anim_loop_selecta45a6291079649b096b72b7cdb0bfffc"
+               <form title="Repetition mode" aria-label="Repetition mode" action="#n" name="_anim_loop_select8b82190eba514b82b86ad8fd2ccc9f49"
                      class="anim-state">
-                 <input type="radio" name="state" value="once" id="_anim_radio1_a45a6291079649b096b72b7cdb0bfffc"
+                 <input type="radio" name="state" value="once" id="_anim_radio1_8b82190eba514b82b86ad8fd2ccc9f49"
                         >
-                 <label for="_anim_radio1_a45a6291079649b096b72b7cdb0bfffc">Once</label>
-                 <input type="radio" name="state" value="loop" id="_anim_radio2_a45a6291079649b096b72b7cdb0bfffc"
+                 <label for="_anim_radio1_8b82190eba514b82b86ad8fd2ccc9f49">Once</label>
+                 <input type="radio" name="state" value="loop" id="_anim_radio2_8b82190eba514b82b86ad8fd2ccc9f49"
                         checked>
-                 <label for="_anim_radio2_a45a6291079649b096b72b7cdb0bfffc">Loop</label>
-                 <input type="radio" name="state" value="reflect" id="_anim_radio3_a45a6291079649b096b72b7cdb0bfffc"
+                 <label for="_anim_radio2_8b82190eba514b82b86ad8fd2ccc9f49">Loop</label>
+                 <input type="radio" name="state" value="reflect" id="_anim_radio3_8b82190eba514b82b86ad8fd2ccc9f49"
                         >
-                 <label for="_anim_radio3_a45a6291079649b096b72b7cdb0bfffc">Reflect</label>
+                 <label for="_anim_radio3_8b82190eba514b82b86ad8fd2ccc9f49">Reflect</label>
                </form>
              </div>
            </div>
@@ -491,9 +492,9 @@ each telescope type.
              /* Instantiate the Animation class. */
              /* The IDs given should match those used in the template above. */
              (function() {
-               var img_id = "_anim_imga45a6291079649b096b72b7cdb0bfffc";
-               var slider_id = "_anim_slidera45a6291079649b096b72b7cdb0bfffc";
-               var loop_select_id = "_anim_loop_selecta45a6291079649b096b72b7cdb0bfffc";
+               var img_id = "_anim_img8b82190eba514b82b86ad8fd2ccc9f49";
+               var slider_id = "_anim_slider8b82190eba514b82b86ad8fd2ccc9f49";
+               var loop_select_id = "_anim_loop_select8b82190eba514b82b86ad8fd2ccc9f49";
                var frames = new Array(40);
     
              frames[0] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAfQAAAH0CAYAAADL1t+KAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
@@ -31606,7 +31607,7 @@ each telescope type.
                /* set a timeout to make sure all the above elements are created before
                   the object is initialized. */
                setTimeout(function() {
-                   anima45a6291079649b096b72b7cdb0bfffc = new Animation(frames, img_id, slider_id, 500.0,
+                   anim8b82190eba514b82b86ad8fd2ccc9f49 = new Animation(frames, img_id, slider_id, 500.0,
                                             loop_select_id);
                }, 0);
              })()
@@ -31804,42 +31805,42 @@ each telescope type.
            </style>
 
            <div class="animation">
-             <img id="_anim_img0939ab699f0a456598003e102060a978">
+             <img id="_anim_img1569a956020842b1845af92fef851a98">
              <div class="anim-controls">
-               <input id="_anim_slider0939ab699f0a456598003e102060a978" type="range" class="anim-slider"
+               <input id="_anim_slider1569a956020842b1845af92fef851a98" type="range" class="anim-slider"
                       name="points" min="0" max="1" step="1" value="0"
-                      oninput="anim0939ab699f0a456598003e102060a978.set_frame(parseInt(this.value));">
+                      oninput="anim1569a956020842b1845af92fef851a98.set_frame(parseInt(this.value));">
                <div class="anim-buttons">
-                 <button title="Decrease speed" aria-label="Decrease speed" onclick="anim0939ab699f0a456598003e102060a978.slower()">
+                 <button title="Decrease speed" aria-label="Decrease speed" onclick="anim1569a956020842b1845af92fef851a98.slower()">
                      <i class="fa fa-minus"></i></button>
-                 <button title="First frame" aria-label="First frame" onclick="anim0939ab699f0a456598003e102060a978.first_frame()">
+                 <button title="First frame" aria-label="First frame" onclick="anim1569a956020842b1845af92fef851a98.first_frame()">
                    <i class="fa fa-fast-backward"></i></button>
-                 <button title="Previous frame" aria-label="Previous frame" onclick="anim0939ab699f0a456598003e102060a978.previous_frame()">
+                 <button title="Previous frame" aria-label="Previous frame" onclick="anim1569a956020842b1845af92fef851a98.previous_frame()">
                      <i class="fa fa-step-backward"></i></button>
-                 <button title="Play backwards" aria-label="Play backwards" onclick="anim0939ab699f0a456598003e102060a978.reverse_animation()">
+                 <button title="Play backwards" aria-label="Play backwards" onclick="anim1569a956020842b1845af92fef851a98.reverse_animation()">
                      <i class="fa fa-play fa-flip-horizontal"></i></button>
-                 <button title="Pause" aria-label="Pause" onclick="anim0939ab699f0a456598003e102060a978.pause_animation()">
+                 <button title="Pause" aria-label="Pause" onclick="anim1569a956020842b1845af92fef851a98.pause_animation()">
                      <i class="fa fa-pause"></i></button>
-                 <button title="Play" aria-label="Play" onclick="anim0939ab699f0a456598003e102060a978.play_animation()">
+                 <button title="Play" aria-label="Play" onclick="anim1569a956020842b1845af92fef851a98.play_animation()">
                      <i class="fa fa-play"></i></button>
-                 <button title="Next frame" aria-label="Next frame" onclick="anim0939ab699f0a456598003e102060a978.next_frame()">
+                 <button title="Next frame" aria-label="Next frame" onclick="anim1569a956020842b1845af92fef851a98.next_frame()">
                      <i class="fa fa-step-forward"></i></button>
-                 <button title="Last frame" aria-label="Last frame" onclick="anim0939ab699f0a456598003e102060a978.last_frame()">
+                 <button title="Last frame" aria-label="Last frame" onclick="anim1569a956020842b1845af92fef851a98.last_frame()">
                      <i class="fa fa-fast-forward"></i></button>
-                 <button title="Increase speed" aria-label="Increase speed" onclick="anim0939ab699f0a456598003e102060a978.faster()">
+                 <button title="Increase speed" aria-label="Increase speed" onclick="anim1569a956020842b1845af92fef851a98.faster()">
                      <i class="fa fa-plus"></i></button>
                </div>
-               <form title="Repetition mode" aria-label="Repetition mode" action="#n" name="_anim_loop_select0939ab699f0a456598003e102060a978"
+               <form title="Repetition mode" aria-label="Repetition mode" action="#n" name="_anim_loop_select1569a956020842b1845af92fef851a98"
                      class="anim-state">
-                 <input type="radio" name="state" value="once" id="_anim_radio1_0939ab699f0a456598003e102060a978"
+                 <input type="radio" name="state" value="once" id="_anim_radio1_1569a956020842b1845af92fef851a98"
                         >
-                 <label for="_anim_radio1_0939ab699f0a456598003e102060a978">Once</label>
-                 <input type="radio" name="state" value="loop" id="_anim_radio2_0939ab699f0a456598003e102060a978"
+                 <label for="_anim_radio1_1569a956020842b1845af92fef851a98">Once</label>
+                 <input type="radio" name="state" value="loop" id="_anim_radio2_1569a956020842b1845af92fef851a98"
                         checked>
-                 <label for="_anim_radio2_0939ab699f0a456598003e102060a978">Loop</label>
-                 <input type="radio" name="state" value="reflect" id="_anim_radio3_0939ab699f0a456598003e102060a978"
+                 <label for="_anim_radio2_1569a956020842b1845af92fef851a98">Loop</label>
+                 <input type="radio" name="state" value="reflect" id="_anim_radio3_1569a956020842b1845af92fef851a98"
                         >
-                 <label for="_anim_radio3_0939ab699f0a456598003e102060a978">Reflect</label>
+                 <label for="_anim_radio3_1569a956020842b1845af92fef851a98">Reflect</label>
                </form>
              </div>
            </div>
@@ -31849,9 +31850,9 @@ each telescope type.
              /* Instantiate the Animation class. */
              /* The IDs given should match those used in the template above. */
              (function() {
-               var img_id = "_anim_img0939ab699f0a456598003e102060a978";
-               var slider_id = "_anim_slider0939ab699f0a456598003e102060a978";
-               var loop_select_id = "_anim_loop_select0939ab699f0a456598003e102060a978";
+               var img_id = "_anim_img1569a956020842b1845af92fef851a98";
+               var slider_id = "_anim_slider1569a956020842b1845af92fef851a98";
+               var loop_select_id = "_anim_loop_select1569a956020842b1845af92fef851a98";
                var frames = new Array(25);
     
              frames[0] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAfQAAAH0CAYAAADL1t+KAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
@@ -46518,7 +46519,7 @@ each telescope type.
                /* set a timeout to make sure all the above elements are created before
                   the object is initialized. */
                setTimeout(function() {
-                   anim0939ab699f0a456598003e102060a978 = new Animation(frames, img_id, slider_id, 500.0,
+                   anim1569a956020842b1845af92fef851a98 = new Animation(frames, img_id, slider_id, 500.0,
                                             loop_select_id);
                }, 0);
              })()
@@ -46716,42 +46717,42 @@ each telescope type.
            </style>
 
            <div class="animation">
-             <img id="_anim_img09b0b67ae77b4c9eaa1f4662ca7e2a7b">
+             <img id="_anim_imgd9b5bab55bee439195c8db15f363c0ca">
              <div class="anim-controls">
-               <input id="_anim_slider09b0b67ae77b4c9eaa1f4662ca7e2a7b" type="range" class="anim-slider"
+               <input id="_anim_sliderd9b5bab55bee439195c8db15f363c0ca" type="range" class="anim-slider"
                       name="points" min="0" max="1" step="1" value="0"
-                      oninput="anim09b0b67ae77b4c9eaa1f4662ca7e2a7b.set_frame(parseInt(this.value));">
+                      oninput="animd9b5bab55bee439195c8db15f363c0ca.set_frame(parseInt(this.value));">
                <div class="anim-buttons">
-                 <button title="Decrease speed" aria-label="Decrease speed" onclick="anim09b0b67ae77b4c9eaa1f4662ca7e2a7b.slower()">
+                 <button title="Decrease speed" aria-label="Decrease speed" onclick="animd9b5bab55bee439195c8db15f363c0ca.slower()">
                      <i class="fa fa-minus"></i></button>
-                 <button title="First frame" aria-label="First frame" onclick="anim09b0b67ae77b4c9eaa1f4662ca7e2a7b.first_frame()">
+                 <button title="First frame" aria-label="First frame" onclick="animd9b5bab55bee439195c8db15f363c0ca.first_frame()">
                    <i class="fa fa-fast-backward"></i></button>
-                 <button title="Previous frame" aria-label="Previous frame" onclick="anim09b0b67ae77b4c9eaa1f4662ca7e2a7b.previous_frame()">
+                 <button title="Previous frame" aria-label="Previous frame" onclick="animd9b5bab55bee439195c8db15f363c0ca.previous_frame()">
                      <i class="fa fa-step-backward"></i></button>
-                 <button title="Play backwards" aria-label="Play backwards" onclick="anim09b0b67ae77b4c9eaa1f4662ca7e2a7b.reverse_animation()">
+                 <button title="Play backwards" aria-label="Play backwards" onclick="animd9b5bab55bee439195c8db15f363c0ca.reverse_animation()">
                      <i class="fa fa-play fa-flip-horizontal"></i></button>
-                 <button title="Pause" aria-label="Pause" onclick="anim09b0b67ae77b4c9eaa1f4662ca7e2a7b.pause_animation()">
+                 <button title="Pause" aria-label="Pause" onclick="animd9b5bab55bee439195c8db15f363c0ca.pause_animation()">
                      <i class="fa fa-pause"></i></button>
-                 <button title="Play" aria-label="Play" onclick="anim09b0b67ae77b4c9eaa1f4662ca7e2a7b.play_animation()">
+                 <button title="Play" aria-label="Play" onclick="animd9b5bab55bee439195c8db15f363c0ca.play_animation()">
                      <i class="fa fa-play"></i></button>
-                 <button title="Next frame" aria-label="Next frame" onclick="anim09b0b67ae77b4c9eaa1f4662ca7e2a7b.next_frame()">
+                 <button title="Next frame" aria-label="Next frame" onclick="animd9b5bab55bee439195c8db15f363c0ca.next_frame()">
                      <i class="fa fa-step-forward"></i></button>
-                 <button title="Last frame" aria-label="Last frame" onclick="anim09b0b67ae77b4c9eaa1f4662ca7e2a7b.last_frame()">
+                 <button title="Last frame" aria-label="Last frame" onclick="animd9b5bab55bee439195c8db15f363c0ca.last_frame()">
                      <i class="fa fa-fast-forward"></i></button>
-                 <button title="Increase speed" aria-label="Increase speed" onclick="anim09b0b67ae77b4c9eaa1f4662ca7e2a7b.faster()">
+                 <button title="Increase speed" aria-label="Increase speed" onclick="animd9b5bab55bee439195c8db15f363c0ca.faster()">
                      <i class="fa fa-plus"></i></button>
                </div>
-               <form title="Repetition mode" aria-label="Repetition mode" action="#n" name="_anim_loop_select09b0b67ae77b4c9eaa1f4662ca7e2a7b"
+               <form title="Repetition mode" aria-label="Repetition mode" action="#n" name="_anim_loop_selectd9b5bab55bee439195c8db15f363c0ca"
                      class="anim-state">
-                 <input type="radio" name="state" value="once" id="_anim_radio1_09b0b67ae77b4c9eaa1f4662ca7e2a7b"
+                 <input type="radio" name="state" value="once" id="_anim_radio1_d9b5bab55bee439195c8db15f363c0ca"
                         >
-                 <label for="_anim_radio1_09b0b67ae77b4c9eaa1f4662ca7e2a7b">Once</label>
-                 <input type="radio" name="state" value="loop" id="_anim_radio2_09b0b67ae77b4c9eaa1f4662ca7e2a7b"
+                 <label for="_anim_radio1_d9b5bab55bee439195c8db15f363c0ca">Once</label>
+                 <input type="radio" name="state" value="loop" id="_anim_radio2_d9b5bab55bee439195c8db15f363c0ca"
                         checked>
-                 <label for="_anim_radio2_09b0b67ae77b4c9eaa1f4662ca7e2a7b">Loop</label>
-                 <input type="radio" name="state" value="reflect" id="_anim_radio3_09b0b67ae77b4c9eaa1f4662ca7e2a7b"
+                 <label for="_anim_radio2_d9b5bab55bee439195c8db15f363c0ca">Loop</label>
+                 <input type="radio" name="state" value="reflect" id="_anim_radio3_d9b5bab55bee439195c8db15f363c0ca"
                         >
-                 <label for="_anim_radio3_09b0b67ae77b4c9eaa1f4662ca7e2a7b">Reflect</label>
+                 <label for="_anim_radio3_d9b5bab55bee439195c8db15f363c0ca">Reflect</label>
                </form>
              </div>
            </div>
@@ -46761,9 +46762,9 @@ each telescope type.
              /* Instantiate the Animation class. */
              /* The IDs given should match those used in the template above. */
              (function() {
-               var img_id = "_anim_img09b0b67ae77b4c9eaa1f4662ca7e2a7b";
-               var slider_id = "_anim_slider09b0b67ae77b4c9eaa1f4662ca7e2a7b";
-               var loop_select_id = "_anim_loop_select09b0b67ae77b4c9eaa1f4662ca7e2a7b";
+               var img_id = "_anim_imgd9b5bab55bee439195c8db15f363c0ca";
+               var slider_id = "_anim_sliderd9b5bab55bee439195c8db15f363c0ca";
+               var loop_select_id = "_anim_loop_selectd9b5bab55bee439195c8db15f363c0ca";
                var frames = new Array(60);
     
              frames[0] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAfQAAAH0CAYAAADL1t+KAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
@@ -78964,7 +78965,7 @@ each telescope type.
                /* set a timeout to make sure all the above elements are created before
                   the object is initialized. */
                setTimeout(function() {
-                   anim09b0b67ae77b4c9eaa1f4662ca7e2a7b = new Animation(frames, img_id, slider_id, 500.0,
+                   animd9b5bab55bee439195c8db15f363c0ca = new Animation(frames, img_id, slider_id, 500.0,
                                             loop_select_id);
                }, 0);
              })()
@@ -79162,42 +79163,42 @@ each telescope type.
            </style>
 
            <div class="animation">
-             <img id="_anim_img1e9bb7e263de405f8c6fb76f7e0bfa66">
+             <img id="_anim_img9f92da7d1f924141a06b69b95dd9a373">
              <div class="anim-controls">
-               <input id="_anim_slider1e9bb7e263de405f8c6fb76f7e0bfa66" type="range" class="anim-slider"
+               <input id="_anim_slider9f92da7d1f924141a06b69b95dd9a373" type="range" class="anim-slider"
                       name="points" min="0" max="1" step="1" value="0"
-                      oninput="anim1e9bb7e263de405f8c6fb76f7e0bfa66.set_frame(parseInt(this.value));">
+                      oninput="anim9f92da7d1f924141a06b69b95dd9a373.set_frame(parseInt(this.value));">
                <div class="anim-buttons">
-                 <button title="Decrease speed" aria-label="Decrease speed" onclick="anim1e9bb7e263de405f8c6fb76f7e0bfa66.slower()">
+                 <button title="Decrease speed" aria-label="Decrease speed" onclick="anim9f92da7d1f924141a06b69b95dd9a373.slower()">
                      <i class="fa fa-minus"></i></button>
-                 <button title="First frame" aria-label="First frame" onclick="anim1e9bb7e263de405f8c6fb76f7e0bfa66.first_frame()">
+                 <button title="First frame" aria-label="First frame" onclick="anim9f92da7d1f924141a06b69b95dd9a373.first_frame()">
                    <i class="fa fa-fast-backward"></i></button>
-                 <button title="Previous frame" aria-label="Previous frame" onclick="anim1e9bb7e263de405f8c6fb76f7e0bfa66.previous_frame()">
+                 <button title="Previous frame" aria-label="Previous frame" onclick="anim9f92da7d1f924141a06b69b95dd9a373.previous_frame()">
                      <i class="fa fa-step-backward"></i></button>
-                 <button title="Play backwards" aria-label="Play backwards" onclick="anim1e9bb7e263de405f8c6fb76f7e0bfa66.reverse_animation()">
+                 <button title="Play backwards" aria-label="Play backwards" onclick="anim9f92da7d1f924141a06b69b95dd9a373.reverse_animation()">
                      <i class="fa fa-play fa-flip-horizontal"></i></button>
-                 <button title="Pause" aria-label="Pause" onclick="anim1e9bb7e263de405f8c6fb76f7e0bfa66.pause_animation()">
+                 <button title="Pause" aria-label="Pause" onclick="anim9f92da7d1f924141a06b69b95dd9a373.pause_animation()">
                      <i class="fa fa-pause"></i></button>
-                 <button title="Play" aria-label="Play" onclick="anim1e9bb7e263de405f8c6fb76f7e0bfa66.play_animation()">
+                 <button title="Play" aria-label="Play" onclick="anim9f92da7d1f924141a06b69b95dd9a373.play_animation()">
                      <i class="fa fa-play"></i></button>
-                 <button title="Next frame" aria-label="Next frame" onclick="anim1e9bb7e263de405f8c6fb76f7e0bfa66.next_frame()">
+                 <button title="Next frame" aria-label="Next frame" onclick="anim9f92da7d1f924141a06b69b95dd9a373.next_frame()">
                      <i class="fa fa-step-forward"></i></button>
-                 <button title="Last frame" aria-label="Last frame" onclick="anim1e9bb7e263de405f8c6fb76f7e0bfa66.last_frame()">
+                 <button title="Last frame" aria-label="Last frame" onclick="anim9f92da7d1f924141a06b69b95dd9a373.last_frame()">
                      <i class="fa fa-fast-forward"></i></button>
-                 <button title="Increase speed" aria-label="Increase speed" onclick="anim1e9bb7e263de405f8c6fb76f7e0bfa66.faster()">
+                 <button title="Increase speed" aria-label="Increase speed" onclick="anim9f92da7d1f924141a06b69b95dd9a373.faster()">
                      <i class="fa fa-plus"></i></button>
                </div>
-               <form title="Repetition mode" aria-label="Repetition mode" action="#n" name="_anim_loop_select1e9bb7e263de405f8c6fb76f7e0bfa66"
+               <form title="Repetition mode" aria-label="Repetition mode" action="#n" name="_anim_loop_select9f92da7d1f924141a06b69b95dd9a373"
                      class="anim-state">
-                 <input type="radio" name="state" value="once" id="_anim_radio1_1e9bb7e263de405f8c6fb76f7e0bfa66"
+                 <input type="radio" name="state" value="once" id="_anim_radio1_9f92da7d1f924141a06b69b95dd9a373"
                         >
-                 <label for="_anim_radio1_1e9bb7e263de405f8c6fb76f7e0bfa66">Once</label>
-                 <input type="radio" name="state" value="loop" id="_anim_radio2_1e9bb7e263de405f8c6fb76f7e0bfa66"
+                 <label for="_anim_radio1_9f92da7d1f924141a06b69b95dd9a373">Once</label>
+                 <input type="radio" name="state" value="loop" id="_anim_radio2_9f92da7d1f924141a06b69b95dd9a373"
                         checked>
-                 <label for="_anim_radio2_1e9bb7e263de405f8c6fb76f7e0bfa66">Loop</label>
-                 <input type="radio" name="state" value="reflect" id="_anim_radio3_1e9bb7e263de405f8c6fb76f7e0bfa66"
+                 <label for="_anim_radio2_9f92da7d1f924141a06b69b95dd9a373">Loop</label>
+                 <input type="radio" name="state" value="reflect" id="_anim_radio3_9f92da7d1f924141a06b69b95dd9a373"
                         >
-                 <label for="_anim_radio3_1e9bb7e263de405f8c6fb76f7e0bfa66">Reflect</label>
+                 <label for="_anim_radio3_9f92da7d1f924141a06b69b95dd9a373">Reflect</label>
                </form>
              </div>
            </div>
@@ -79207,9 +79208,9 @@ each telescope type.
              /* Instantiate the Animation class. */
              /* The IDs given should match those used in the template above. */
              (function() {
-               var img_id = "_anim_img1e9bb7e263de405f8c6fb76f7e0bfa66";
-               var slider_id = "_anim_slider1e9bb7e263de405f8c6fb76f7e0bfa66";
-               var loop_select_id = "_anim_loop_select1e9bb7e263de405f8c6fb76f7e0bfa66";
+               var img_id = "_anim_img9f92da7d1f924141a06b69b95dd9a373";
+               var slider_id = "_anim_slider9f92da7d1f924141a06b69b95dd9a373";
+               var loop_select_id = "_anim_loop_select9f92da7d1f924141a06b69b95dd9a373";
                var frames = new Array(128);
     
              frames[0] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAfQAAAH0CAYAAADL1t+KAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
@@ -142795,7 +142796,7 @@ each telescope type.
                /* set a timeout to make sure all the above elements are created before
                   the object is initialized. */
                setTimeout(function() {
-                   anim1e9bb7e263de405f8c6fb76f7e0bfa66 = new Animation(frames, img_id, slider_id, 500.0,
+                   anim9f92da7d1f924141a06b69b95dd9a373 = new Animation(frames, img_id, slider_id, 500.0,
                                             loop_select_id);
                }, 0);
              })()
@@ -142809,7 +142810,7 @@ each telescope type.
 
     /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/astropy/utils/metadata/merge.py:289: MergeConflictWarning: In merged column 'obs_id' the 'description' attribute does not match (Observation Block ID != Simulation Run Identifier).  Using Simulation Run Identifier for merged output
       warnings.warn(
-    DLWaveformReader: <dl1_data_handler.io.reader.waveform.DLWaveformReader object at 0x7f9304209820>
+    DLWaveformReader: <dl1_data_handler.io.reader.waveform.DLWaveformReader object at 0x7fae3c6c3ad0>
     Subarray information for LST:
     Subarray : MonteCarloArray_3,4
     Num Tels : 2
@@ -142829,7 +142830,7 @@ each telescope type.
         0          0           0      1           0     5105      4 0.0 .. 0.0 1.7454713582992554 69.99999967119774 359.999982697156 -324.859130859375 398.5491027832031  20947.525390625 286.7567443847656                      0                        0.0                   1.2217305 -1.7711440204833211e-06 -2.291954672042717e-06 2.896550942067524e-06         1.2217305     7.987575e-08 -7.483191294330021e-06 3.305921525315792e-07 7.490488175341835e-06 0.24191272680551626 514.1739416112068                         1
     /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/astropy/utils/metadata/merge.py:289: MergeConflictWarning: In merged column 'obs_id' the 'description' attribute does not match (Observation Block ID != Simulation Run Identifier).  Using Simulation Run Identifier for merged output
       warnings.warn(
-    DLWaveformReader: <dl1_data_handler.io.reader.waveform.DLWaveformReader object at 0x7f9376cc3c20>
+    DLWaveformReader: <dl1_data_handler.io.reader.waveform.DLWaveformReader object at 0x7facf3c95280>
     Subarray information for MST_FlashCam:
     Subarray : MonteCarloArray_8,9,14
     Num Tels : 3
@@ -142849,7 +142850,7 @@ each telescope type.
         0          0           0      1           0     4009      9 0.0 .. 0.0 0.07287972420454025 69.99999967119774 359.999982697156 -146.42298889160156 341.6435852050781   32396.98828125 159.41175842285156                      0                        0.0                   1.2217305 -7.46347422920838e-07 -1.4773488972808342e-06 1.655171966895728e-06         1.2217305     7.987575e-08 -7.483191294330021e-06 3.305921525315792e-07 7.490488175341835e-06 -1.1373932795130073 371.69884447994934                         1
     /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/astropy/utils/metadata/merge.py:289: MergeConflictWarning: In merged column 'obs_id' the 'description' attribute does not match (Observation Block ID != Simulation Run Identifier).  Using Simulation Run Identifier for merged output
       warnings.warn(
-    DLWaveformReader: <dl1_data_handler.io.reader.waveform.DLWaveformReader object at 0x7f9376b323c0>
+    DLWaveformReader: <dl1_data_handler.io.reader.waveform.DLWaveformReader object at 0x7facedc7d280>
     Subarray information for MST_NectarCam:
     Subarray : MonteCarloArray_109,112,118,119,121,122,124
     Num Tels : 7
@@ -142869,7 +142870,7 @@ each telescope type.
         0          0           0      1           0     5101    121 0.0 .. 0.0 1.7454713582992554 69.99999967119774 359.999982697156 -737.0097045898438 -266.6009521484375  20947.525390625 286.7567443847656                      0                        0.0                   1.2217305 -1.0120822974190406e-06 -1.3096883840244097e-06 1.655171966895728e-06         1.2217305     7.987575e-08 -7.483191294330021e-06 3.305921525315792e-07 7.490488175341835e-06 0.24191272680551626 783.7470078705642                         1
     /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/astropy/utils/metadata/merge.py:289: MergeConflictWarning: In merged column 'obs_id' the 'description' attribute does not match (Observation Block ID != Simulation Run Identifier).  Using Simulation Run Identifier for merged output
       warnings.warn(
-    DLWaveformReader: <dl1_data_handler.io.reader.waveform.DLWaveformReader object at 0x7f9376bf3c20>
+    DLWaveformReader: <dl1_data_handler.io.reader.waveform.DLWaveformReader object at 0x7facef20d280>
     Subarray information for SST:
     Subarray : MonteCarloArray_43,46,53,57,92,98
     Num Tels : 6
@@ -143013,7 +143014,7 @@ The mapper is selected for each camera type.
 
     /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/astropy/utils/metadata/merge.py:289: MergeConflictWarning: In merged column 'obs_id' the 'description' attribute does not match (Observation Block ID != Simulation Run Identifier).  Using Simulation Run Identifier for merged output
       warnings.warn(
-    DLImageReader: <dl1_data_handler.io.reader.image.DLImageReader object at 0x7f9304208bf0>
+    DLImageReader: <dl1_data_handler.io.reader.image.DLImageReader object at 0x7facf3dff050>
     Subarray information for LST:
     Subarray : MonteCarloArray_3,4
     Num Tels : 2
@@ -143033,7 +143034,7 @@ The mapper is selected for each camera type.
         0          0           0      1           0     5105      4 0.0 .. 0.0 1.7454713582992554 69.99999967119774 359.999982697156 -324.859130859375 398.5491027832031  20947.525390625 286.7567443847656                      0                        0.0                   1.2217305 -1.7711440204833211e-06 -2.291954672042717e-06 2.896550942067524e-06         1.2217305     7.987575e-08 -7.483191294330021e-06 3.305921525315792e-07 7.490488175341835e-06 0.24191272680551626 514.1739416112068                         1
     /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/astropy/utils/metadata/merge.py:289: MergeConflictWarning: In merged column 'obs_id' the 'description' attribute does not match (Observation Block ID != Simulation Run Identifier).  Using Simulation Run Identifier for merged output
       warnings.warn(
-    DLImageReader: <dl1_data_handler.io.reader.image.DLImageReader object at 0x7f9376cd16a0>
+    DLImageReader: <dl1_data_handler.io.reader.image.DLImageReader object at 0x7facef7648c0>
     Subarray information for MST_FlashCam:
     Subarray : MonteCarloArray_8,9,14
     Num Tels : 3
@@ -143053,7 +143054,7 @@ The mapper is selected for each camera type.
         0          0           0      1           0     4009      9 0.0 .. 0.0 0.07287972420454025 69.99999967119774 359.999982697156 -146.42298889160156 341.6435852050781   32396.98828125 159.41175842285156                      0                        0.0                   1.2217305 -7.46347422920838e-07 -1.4773488972808342e-06 1.655171966895728e-06         1.2217305     7.987575e-08 -7.483191294330021e-06 3.305921525315792e-07 7.490488175341835e-06 -1.1373932795130073 371.69884447994934                         1
     /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/astropy/utils/metadata/merge.py:289: MergeConflictWarning: In merged column 'obs_id' the 'description' attribute does not match (Observation Block ID != Simulation Run Identifier).  Using Simulation Run Identifier for merged output
       warnings.warn(
-    DLImageReader: <dl1_data_handler.io.reader.image.DLImageReader object at 0x7f937b68b050>
+    DLImageReader: <dl1_data_handler.io.reader.image.DLImageReader object at 0x7facef7a0ec0>
     Subarray information for MST_NectarCam:
     Subarray : MonteCarloArray_109,112,118,119,121,122,124
     Num Tels : 7
@@ -143073,7 +143074,7 @@ The mapper is selected for each camera type.
         0          0           0      1           0     5101    121 0.0 .. 0.0 1.7454713582992554 69.99999967119774 359.999982697156 -737.0097045898438 -266.6009521484375  20947.525390625 286.7567443847656                      0                        0.0                   1.2217305 -1.0120822974190406e-06 -1.3096883840244097e-06 1.655171966895728e-06         1.2217305     7.987575e-08 -7.483191294330021e-06 3.305921525315792e-07 7.490488175341835e-06 0.24191272680551626 783.7470078705642                         1
     /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/astropy/utils/metadata/merge.py:289: MergeConflictWarning: In merged column 'obs_id' the 'description' attribute does not match (Observation Block ID != Simulation Run Identifier).  Using Simulation Run Identifier for merged output
       warnings.warn(
-    DLImageReader: <dl1_data_handler.io.reader.image.DLImageReader object at 0x7f937bc53c20>
+    DLImageReader: <dl1_data_handler.io.reader.image.DLImageReader object at 0x7facef94e660>
     Subarray information for SST:
     Subarray : MonteCarloArray_43,46,53,57,92,98
     Num Tels : 6
@@ -143162,17 +143163,13 @@ original downloads.
  .. code-block:: none
 
     Using existing download: /home/runner/.cache/ctlearn/tutorial-data/gamma-diffuse_with_images_00.dl2.h5
-    /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/ctapipe/io/metadata.py:1212: LegacyMetadataWarning: Legacy ctapipe metadata detected. If this file is not already being migrated, use ctapipe-merge to convert it to the current CTAO metadata format.
-      return _legacy_to_product(metadata)
+    Using existing ctapipe output: /home/runner/.cache/ctlearn/tutorial-data/ctapipe-0.33.0-max500/gamma-diffuse_with_images_00.dl2.h5
     Using existing download: /home/runner/.cache/ctlearn/tutorial-data/gamma-diffuse_with_images_01.dl2.h5
-    /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/ctapipe/io/metadata.py:1212: LegacyMetadataWarning: Legacy ctapipe metadata detected. If this file is not already being migrated, use ctapipe-merge to convert it to the current CTAO metadata format.
-      return _legacy_to_product(metadata)
+    Using existing ctapipe output: /home/runner/.cache/ctlearn/tutorial-data/ctapipe-0.33.0-max500/gamma-diffuse_with_images_01.dl2.h5
     Using existing download: /home/runner/.cache/ctlearn/tutorial-data/proton_with_images_00.dl2.h5
-    /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/ctapipe/io/metadata.py:1212: LegacyMetadataWarning: Legacy ctapipe metadata detected. If this file is not already being migrated, use ctapipe-merge to convert it to the current CTAO metadata format.
-      return _legacy_to_product(metadata)
+    Using existing ctapipe output: /home/runner/.cache/ctlearn/tutorial-data/ctapipe-0.33.0-max500/proton_with_images_00.dl2.h5
     Using existing download: /home/runner/.cache/ctlearn/tutorial-data/proton_with_images_01.dl2.h5
-    /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/ctapipe/io/metadata.py:1212: LegacyMetadataWarning: Legacy ctapipe metadata detected. If this file is not already being migrated, use ctapipe-merge to convert it to the current CTAO metadata format.
-      return _legacy_to_product(metadata)
+    Using existing ctapipe output: /home/runner/.cache/ctlearn/tutorial-data/ctapipe-0.33.0-max500/proton_with_images_01.dl2.h5
 
 
 
@@ -143314,7 +143311,7 @@ integrated charge and relative peak-time image from each telescope.
       warnings.warn(
     /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/astropy/utils/metadata/merge.py:289: MergeConflictWarning: Cannot merge meta key 'CTAPIPE_VERSION' types <class 'str'> and <class 'str'>, choosing CTAPIPE_VERSION='0.17.0'
       warnings.warn(
-    DLImageReader: <dl1_data_handler.io.reader.image.DLImageReader object at 0x7f9378997800>
+    DLImageReader: <dl1_data_handler.io.reader.image.DLImageReader object at 0x7facefb2c7a0>
     Subarray information:
     Subarray : MonteCarloArray_1-11,19,35_1-4
     Num Tels : 4
@@ -143380,7 +143377,7 @@ integrated charge and relative peak-time image from each telescope.
       warnings.warn(
     /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/astropy/utils/metadata/merge.py:289: MergeConflictWarning: Cannot merge meta key 'CTAPIPE_VERSION' types <class 'str'> and <class 'str'>, choosing CTAPIPE_VERSION='0.17.0'
       warnings.warn(
-    DLImageReader: <dl1_data_handler.io.reader.image.DLImageReader object at 0x7f93794d0500>
+    DLImageReader: <dl1_data_handler.io.reader.image.DLImageReader object at 0x7faceede4f80>
     Subarray information:
     Subarray : MonteCarloArray_1-11,19,35_5-11,19,35
     Num Tels : 9
@@ -143414,7 +143411,7 @@ integrated charge and relative peak-time image from each telescope.
 
 .. rst-class:: sphx-glr-timing
 
-   **Total running time of the script:** (1 minutes 25.091 seconds)
+   **Total running time of the script:** (0 minutes 37.141 seconds)
 
 
 .. _sphx_glr_download_user-guide_auto_tutorials_explore_public_data.py:
