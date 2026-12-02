@@ -137,7 +137,7 @@ def test_dl0_to_dl2_waveforms_mono(
     job = {
         "dl0": {"class": "File", "path": str(gamma_simtel_path)},
         "processing_config": {"class": "File", "path": str(process_file)},
-        "waveforms": True,
+        "waveform_flag": True,
         "mode": "mono",
         "prediction_config_files": [{"class": "File", "path": str(prediction_file)}],
         "dl1_filename": "gamma.dl1.h5",
@@ -177,7 +177,7 @@ def test_dl0_to_dl2_rejects_stereo_waveforms(tmp_path, gamma_simtel_path):
     """Waveforms are mono-only; the check fails before any data is processed."""
     job = {
         "dl0": {"class": "File", "path": str(gamma_simtel_path)},
-        "waveforms": True,
+        "waveform_flag": True,
         "mode": "stereo",
     }
     job_file = tmp_path / "job.json"

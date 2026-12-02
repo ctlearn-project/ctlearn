@@ -7,13 +7,20 @@ doc: Generate distinct output names for the input datasets.
 requirements:
   InlineJavascriptRequirement: {}
 inputs:
-  input_files: File[]
+  input_files:
+    type: File[]
+    doc: Non-empty list of input files to name.
   prefix:
     type: string
     default: test
+    doc: Prefix for the generated filenames.
 outputs:
-  dl1_names: string[]
-  dl2_names: string[]
+  dl1_names:
+    type: string[]
+    doc: DL1 output filename for each input file.
+  dl2_names:
+    type: string[]
+    doc: DL2 output filename for each input file.
 expression: |
   ${
     if (inputs.input_files.length === 0) {

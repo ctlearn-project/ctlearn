@@ -14,22 +14,27 @@ inputs:
     type:
       type: enum
       symbols: [mono, stereo]
-  waveforms:
+    doc: Reconstruction mode to validate.
+  waveform_flag:
     type: boolean
     default: false
+    doc: Whether to use R1 waveforms.
 outputs:
   mode:
     type:
       type: enum
       symbols: [mono, stereo]
-  waveforms: boolean
+    doc: Validated reconstruction mode.
+  waveform_flag:
+    type: boolean
+    doc: Validated waveform selection.
 expression: |
   ${
-    if (inputs.waveforms && inputs.mode !== "mono") {
+    if (inputs.waveform_flag && inputs.mode !== "mono") {
       throw new Error("R1 waveforms are only supported in mono mode");
     }
     return {
       mode: inputs.mode,
-      waveforms: inputs.waveforms
+      waveform_flag: inputs.waveform_flag
     };
   }

@@ -479,7 +479,7 @@ def test_train_and_predict_waveforms_mono(
         "background_training_dl0": [proton],
         "test_dl0": [gamma],
         "processing_config": config_file("processing.json", process_config),
-        "waveforms": True,
+        "waveform_flag": True,
         "framework": framework,
         "mode": "mono",
         "type_training_config": [train],
@@ -518,21 +518,21 @@ def test_train_and_predict_waveforms_mono(
 
 @pytest.mark.cwl_workflow
 @pytest.mark.parametrize(
-    ("mode", "waveforms"),
+    ("mode", "waveform_flag"),
     [("mono", True), ("mono", False), ("stereo", False)],
 )
-def test_validate_data_mode(tmp_path, mode, waveforms):
+def test_validate_data_mode(tmp_path, mode, waveform_flag):
     workflow = files("ctlearn").joinpath("workflows", "validate_data_mode.cwl")
     _, outputs = run_cwl_workflow(
-        tmp_path, workflow, {"mode": mode, "waveforms": waveforms}
+        tmp_path, workflow, {"mode": mode, "waveform_flag": waveform_flag}
     )
-    assert outputs == {"mode": mode, "waveforms": waveforms}
+    assert outputs == {"mode": mode, "waveform_flag": waveform_flag}
 
 
 @pytest.mark.cwl_workflow
 def test_validate_data_mode_rejects_stereo_waveforms(tmp_path):
     job = tmp_path / "job.json"
-    job.write_text(json.dumps({"mode": "stereo", "waveforms": True}))
+    job.write_text(json.dumps({"mode": "stereo", "waveform_flag": True}))
     with as_file(
         files("ctlearn").joinpath("workflows", "validate_data_mode.cwl")
     ) as tool:
@@ -551,3 +551,10 @@ def test_validate_data_mode_rejects_stereo_waveforms(tmp_path):
         )
     assert result.returncode != 0
     assert "R1 waveforms are only supported in mono mode" in result.stderr
+
+
+@pytest.mark.cwl_workflow
+def test_validate_data_mode_defaults_to_images(tmp_path):
+    workflow = files("ctlearn").joinpath("workflows", "validate_data_mode.cwl")
+    _, outputs = run_cwl_workflow(tmp_path, workflow, {"mode": "stereo"})
+    assert outputs == {"mode": "stereo", "waveform_flag": False}

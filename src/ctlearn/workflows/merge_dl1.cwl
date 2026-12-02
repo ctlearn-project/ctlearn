@@ -39,9 +39,11 @@ inputs:
 outputs:
   merged_output:
     type: File
+    doc: Merged ctapipe event file.
     outputBinding:
       glob: $(inputs.output_filename)
   provenance_log:
     type: File
+    doc: ctapipe-merge provenance log.
     outputBinding:
       glob: $(inputs.provenance_log_filename)

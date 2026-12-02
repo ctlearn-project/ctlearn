@@ -3,12 +3,19 @@
 cwlVersion: v1.2
 class: ExpressionTool
 label: Batch training files for merging
+doc: Split a non-empty dataset into batches and name the merge outputs.
 requirements:
   InlineJavascriptRequirement: {}
 inputs:
-  input_files: File[]
-  max_files_per_merge: int?
-  prefix: string
+  input_files:
+    type: File[]
+    doc: Non-empty list of processed training files.
+  max_files_per_merge:
+    type: int?
+    doc: Maximum files per batch; omit to use one batch.
+  prefix:
+    type: string
+    doc: Prefix for the merged file and provenance log names.
 outputs:
   batches:
     type:
@@ -16,8 +23,13 @@ outputs:
       items:
         type: array
         items: File
-  output_names: string[]
-  provenance_names: string[]
+    doc: Input files grouped into batches for merging.
+  output_names:
+    type: string[]
+    doc: Merged output filename for each batch.
+  provenance_names:
+    type: string[]
+    doc: Merge provenance log filename for each batch.
 expression: |
   ${
     if (inputs.input_files.length === 0) {
