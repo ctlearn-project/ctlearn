@@ -50,25 +50,25 @@
 <polygon fill="black" stroke="black" points="1402.74,-292.95 1392.26,-294.55 1401.45,-299.83 1402.74,-292.95"/>
 </g>
 <!-- train_direction -->
-<g id="node5" class="node">
+<g id="node4" class="node">
 <title>train_direction</title>
 <polygon fill="lightgoldenrodyellow" stroke="black" points="1837,-112.5 1837,-148.5 2115,-148.5 2115,-112.5 1837,-112.5"/>
 <text text-anchor="middle" x="1976" y="-126.8" font-family="Times,serif" font-size="14.00">Train CTLearn Deep Learning Model</text>
 </g>
 <!-- check&#45;&gt;train_direction -->
-<g id="edge4" class="edge">
+<g id="edge3" class="edge">
 <title>check&#45;&gt;train_direction</title>
 <path fill="none" stroke="black" d="M1704.15,-331.47C1756.58,-292.9 1884.48,-198.82 1944.24,-154.86"/>
 <polygon fill="black" stroke="black" points="1946.57,-157.49 1952.55,-148.75 1942.42,-151.85 1946.57,-157.49"/>
 </g>
 <!-- training_data -->
-<g id="node4" class="node">
+<g id="node5" class="node">
 <title>training_data</title>
 <polygon fill="lightgoldenrodyellow" stroke="black" points="2017.5,-185.5 2017.5,-221.5 2188.5,-221.5 2188.5,-185.5 2017.5,-185.5"/>
 <text text-anchor="middle" x="2103" y="-199.8" font-family="Times,serif" font-size="14.00">Prepare training data</text>
 </g>
 <!-- background&#45;&gt;training_data -->
-<g id="edge9" class="edge">
+<g id="edge8" class="edge">
 <title>background&#45;&gt;training_data</title>
 <path fill="none" stroke="black" d="M1011.12,-268.41C1062.57,-265.18 1124.38,-261.34 1180,-258 1482.06,-239.84 1839.79,-219.41 2007.39,-209.91"/>
 <polygon fill="black" stroke="black" points="2007.63,-213.4 2017.42,-209.34 2007.23,-206.41 2007.63,-213.4"/>
@@ -122,7 +122,7 @@
 <polygon fill="black" stroke="black" points="825.89,-83.73 818.92,-75.75 819.39,-86.33 825.89,-83.73"/>
 </g>
 <!-- signal&#45;&gt;training_data -->
-<g id="edge8" class="edge">
+<g id="edge9" class="edge">
 <title>signal&#45;&gt;training_data</title>
 <path fill="none" stroke="black" d="M1413.36,-265.55C1571.92,-251.52 1858.55,-226.14 2007.43,-212.96"/>
 <polygon fill="black" stroke="black" points="2007.82,-216.44 2017.47,-212.07 2007.2,-209.47 2007.82,-216.44"/>
@@ -175,42 +175,6 @@
 <path fill="none" stroke="black" d="M1319.44,-258.47C1360.95,-220.14 1461.84,-126.98 1509.82,-82.68"/>
 <polygon fill="black" stroke="black" points="1512.35,-85.1 1517.32,-75.75 1507.6,-79.96 1512.35,-85.1"/>
 </g>
-<!-- training_data&#45;&gt;train_direction -->
-<g id="edge3" class="edge">
-<title>training_data&#45;&gt;train_direction</title>
-<path fill="none" stroke="black" d="M2072.58,-185.49C2055.43,-175.9 2033.81,-163.82 2015.37,-153.51"/>
-<polygon fill="black" stroke="black" points="2017.05,-150.44 2006.61,-148.61 2013.63,-156.55 2017.05,-150.44"/>
-</g>
-<!-- train_energy -->
-<g id="node6" class="node">
-<title>train_energy</title>
-<polygon fill="lightgoldenrodyellow" stroke="black" points="2429,-112.5 2429,-148.5 2707,-148.5 2707,-112.5 2429,-112.5"/>
-<text text-anchor="middle" x="2568" y="-126.8" font-family="Times,serif" font-size="14.00">Train CTLearn Deep Learning Model</text>
-</g>
-<!-- training_data&#45;&gt;train_energy -->
-<g id="edge5" class="edge">
-<title>training_data&#45;&gt;train_energy</title>
-<path fill="none" stroke="black" d="M2188.56,-189.44C2260.88,-178.39 2365.34,-162.44 2446.35,-150.07"/>
-<polygon fill="black" stroke="black" points="2447.26,-153.48 2456.62,-148.51 2446.2,-146.56 2447.26,-153.48"/>
-</g>
-<!-- train_type -->
-<g id="node7" class="node">
-<title>train_type</title>
-<polygon fill="lightgoldenrodyellow" stroke="black" points="2133,-112.5 2133,-148.5 2411,-148.5 2411,-112.5 2133,-112.5"/>
-<text text-anchor="middle" x="2272" y="-126.8" font-family="Times,serif" font-size="14.00">Train CTLearn Deep Learning Model</text>
-</g>
-<!-- training_data&#45;&gt;train_type -->
-<g id="edge6" class="edge">
-<title>training_data&#45;&gt;train_type</title>
-<path fill="none" stroke="black" d="M2137.62,-185.49C2160.22,-175.56 2190.15,-162.93 2216.05,-152.39"/>
-<polygon fill="black" stroke="black" points="2217.44,-155.61 2225.39,-148.61 2214.81,-149.12 2217.44,-155.61"/>
-</g>
-<!-- training_data&#45;&gt;train_type -->
-<g id="edge7" class="edge">
-<title>training_data&#45;&gt;train_type</title>
-<path fill="none" stroke="black" d="M2149.34,-185.49C2173.83,-175.64 2203.68,-163.16 2227.84,-152.67"/>
-<polygon fill="black" stroke="black" points="2229.37,-155.82 2237.14,-148.61 2226.57,-149.41 2229.37,-155.82"/>
-</g>
 <!-- direction_model -->
 <g id="node23" class="node">
 <title>direction_model</title>
@@ -246,6 +210,42 @@
 <title>train_direction&#45;&gt;direction_training_provenance</title>
 <path fill="none" stroke="black" d="M2005.46,-112.49C2021.92,-102.99 2042.63,-91.04 2060.38,-80.79"/>
 <polygon fill="black" stroke="black" points="2062.44,-83.64 2069.35,-75.61 2058.94,-77.58 2062.44,-83.64"/>
+</g>
+<!-- training_data&#45;&gt;train_direction -->
+<g id="edge4" class="edge">
+<title>training_data&#45;&gt;train_direction</title>
+<path fill="none" stroke="black" d="M2072.58,-185.49C2055.43,-175.9 2033.81,-163.82 2015.37,-153.51"/>
+<polygon fill="black" stroke="black" points="2017.05,-150.44 2006.61,-148.61 2013.63,-156.55 2017.05,-150.44"/>
+</g>
+<!-- train_energy -->
+<g id="node6" class="node">
+<title>train_energy</title>
+<polygon fill="lightgoldenrodyellow" stroke="black" points="2429,-112.5 2429,-148.5 2707,-148.5 2707,-112.5 2429,-112.5"/>
+<text text-anchor="middle" x="2568" y="-126.8" font-family="Times,serif" font-size="14.00">Train CTLearn Deep Learning Model</text>
+</g>
+<!-- training_data&#45;&gt;train_energy -->
+<g id="edge5" class="edge">
+<title>training_data&#45;&gt;train_energy</title>
+<path fill="none" stroke="black" d="M2188.56,-189.44C2260.88,-178.39 2365.34,-162.44 2446.35,-150.07"/>
+<polygon fill="black" stroke="black" points="2447.26,-153.48 2456.62,-148.51 2446.2,-146.56 2447.26,-153.48"/>
+</g>
+<!-- train_type -->
+<g id="node7" class="node">
+<title>train_type</title>
+<polygon fill="lightgoldenrodyellow" stroke="black" points="2133,-112.5 2133,-148.5 2411,-148.5 2411,-112.5 2133,-112.5"/>
+<text text-anchor="middle" x="2272" y="-126.8" font-family="Times,serif" font-size="14.00">Train CTLearn Deep Learning Model</text>
+</g>
+<!-- training_data&#45;&gt;train_type -->
+<g id="edge6" class="edge">
+<title>training_data&#45;&gt;train_type</title>
+<path fill="none" stroke="black" d="M2137.62,-185.49C2160.22,-175.56 2190.15,-162.93 2216.05,-152.39"/>
+<polygon fill="black" stroke="black" points="2217.44,-155.61 2225.39,-148.61 2214.81,-149.12 2217.44,-155.61"/>
+</g>
+<!-- training_data&#45;&gt;train_type -->
+<g id="edge7" class="edge">
+<title>training_data&#45;&gt;train_type</title>
+<path fill="none" stroke="black" d="M2149.34,-185.49C2173.83,-175.64 2203.68,-163.16 2227.84,-152.67"/>
+<polygon fill="black" stroke="black" points="2229.37,-155.82 2237.14,-148.61 2226.57,-149.41 2229.37,-155.82"/>
 </g>
 <!-- energy_model -->
 <g id="node26" class="node">

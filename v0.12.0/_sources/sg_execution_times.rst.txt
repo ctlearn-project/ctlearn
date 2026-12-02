@@ -6,7 +6,7 @@
 
 Computation times
 =================
-**22:47.157** total execution time for 3 files **from all galleries**:
+**18:22.631** total execution time for 3 files **from all galleries**:
 
 .. container::
 
@@ -33,11 +33,11 @@ Computation times
      - Time
      - Mem (MB)
    * - :ref:`sphx_glr_user-guide_auto_tutorials_train_ctlearn_model.py` (``../../examples/tutorials/train_ctlearn_model.py``)
-     - 17:34.958
+     - 14:23.507
      - 0.0
    * - :ref:`sphx_glr_user-guide_auto_tutorials_predict_ctlearn_model.py` (``../../examples/tutorials/predict_ctlearn_model.py``)
-     - 04:24.158
+     - 03:21.498
      - 0.0
    * - :ref:`sphx_glr_user-guide_auto_tutorials_explore_public_data.py` (``../../examples/tutorials/explore_public_data.py``)
-     - 00:48.041
+     - 00:37.626
      - 0.0

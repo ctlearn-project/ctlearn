@@ -38,7 +38,7 @@
 <polygon fill="black" stroke="black" points="811.28,-155.86 819.01,-148.61 808.45,-149.46 811.28,-155.86"/>
 </g>
 <!-- test_names&#45;&gt;predict -->
-<g id="edge5" class="edge">
+<g id="edge3" class="edge">
 <title>test_names&#45;&gt;predict</title>
 <path fill="none" stroke="black" d="M750.75,-185.49C772.96,-175.73 799.89,-163.38 821.73,-152.95"/>
 <polygon fill="black" stroke="black" points="823.25,-156.1 830.75,-148.61 820.22,-149.79 823.25,-156.1"/>
@@ -104,13 +104,13 @@
 <polygon fill="black" stroke="black" points="983.98,-145.93 973.7,-148.5 983.34,-152.9 983.98,-145.93"/>
 </g>
 <!-- training&#45;&gt;predict -->
-<g id="edge3" class="edge">
+<g id="edge4" class="edge">
 <title>training&#45;&gt;predict</title>
 <path fill="none" stroke="black" d="M1697.88,-195.92C1530.2,-187.74 1249.72,-172.09 1001.98,-149.45"/>
 <polygon fill="black" stroke="black" points="1001.98,-145.93 991.7,-148.5 1001.34,-152.9 1001.98,-145.93"/>
 </g>
 <!-- training&#45;&gt;predict -->
-<g id="edge4" class="edge">
+<g id="edge5" class="edge">
 <title>training&#45;&gt;predict</title>
 <path fill="none" stroke="black" d="M1697.66,-195.26C1531.02,-186.79 1253.55,-171.06 1015,-149 1010.84,-148.62 1006.61,-148.21 1002.34,-147.78"/>
 <polygon fill="black" stroke="black" points="1002.62,-144.29 992.32,-146.75 1001.91,-151.25 1002.62,-144.29"/>
