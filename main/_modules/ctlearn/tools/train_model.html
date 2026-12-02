@@ -6,7 +6,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ctlearn.tools.train_model &#8212; ctlearn 0.11.2.dev8+ga8d8a3042 documentation</title>
+    <title>ctlearn.tools.train_model &#8212; ctlearn 0.11.2.dev46+g694f819b5 documentation</title>
   
   
   
@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../../_static/documentation_options.js?v=bdd77e88"></script>
+    <script src="../../../_static/documentation_options.js?v=bc118dba"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -64,7 +64,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.11.2.dev8+ga8d8a3042" />
+  <meta name="docsearch:version" content="0.11.2.dev46+g694f819b5" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -141,8 +141,8 @@
     
     
     
-    <img src="../../../_static/ctlearn_logo_transparent.png" class="logo__image only-dark" alt="ctlearn 0.11.2.dev8+ga8d8a3042 documentation - Home"/>
-    <img src="../../../_static/ctlearn_logo_transparent.png" class="logo__image only-light pst-js-only" alt="ctlearn 0.11.2.dev8+ga8d8a3042 documentation - Home"/>
+    <img src="../../../_static/ctlearn_logo_transparent.png" class="logo__image only-dark" alt="ctlearn 0.11.2.dev46+g694f819b5 documentation - Home"/>
+    <img src="../../../_static/ctlearn_logo_transparent.png" class="logo__image only-light pst-js-only" alt="ctlearn 0.11.2.dev46+g694f819b5 documentation - Home"/>
   
   
 </a></div>
@@ -187,6 +187,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../../../developer-guide/index.html">
     Developer Guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../../workflows/index.html">
+    CWL Workflows
   </a>
 </li>
 
@@ -345,6 +352,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../../workflows/index.html">
+    CWL Workflows
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../../../api-reference/index.html">
     API Docs
   </a>
@@ -497,6 +511,7 @@
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"TrainCTLearnModel"</span><span class="p">]</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">shutil</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">abstractmethod</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
@@ -515,7 +530,7 @@
     <span class="n">Unicode</span><span class="p">,</span>
     <span class="n">classes_with_traits</span><span class="p">,</span>
 <span class="p">)</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">dl1_data_handler.reader</span><span class="w"> </span><span class="kn">import</span> <span class="n">DLDataReader</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dl1_data_handler.io.reader.base</span><span class="w"> </span><span class="kn">import</span> <span class="n">DLDataReader</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">ctlearn</span><span class="w"> </span><span class="kn">import</span> <span class="n">__version__</span> <span class="k">as</span> <span class="n">ctlearn_version</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ctlearn.core.model</span><span class="w"> </span><span class="kn">import</span> <span class="n">CTLearnModel</span>
@@ -683,6 +698,44 @@
         <span class="p">),</span>
     <span class="p">)</span><span class="o">.</span><span class="n">tag</span><span class="p">(</span><span class="n">config</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 
+    <span class="n">csv_summary_path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span>
+        <span class="n">default_value</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+        <span class="n">allow_none</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="n">exists</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+        <span class="n">directory_ok</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+        <span class="n">file_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="n">help</span><span class="o">=</span><span class="p">(</span>
+            <span class="s2">"Path to additionally save the training summary. Requires a .csv extension. "</span>
+            <span class="s2">"Summary file is always saved in the output directory. "</span>
+        <span class="p">),</span>
+    <span class="p">)</span><span class="o">.</span><span class="n">tag</span><span class="p">(</span><span class="n">config</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+    <span class="n">tensorboard_train_log_path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span>
+        <span class="n">default_value</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+        <span class="n">allow_none</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="n">exists</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+        <span class="n">directory_ok</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+        <span class="n">file_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="n">help</span><span class="o">=</span><span class="p">(</span>
+            <span class="s2">"Path to additionally save the tensorboard training log. "</span>
+            <span class="s2">"Tensorboard training log is always saved in the output directory. "</span>
+            <span class="s2">"The filename must contain 'tfevents' for TensorBoard to discover it."</span>
+        <span class="p">),</span>
+    <span class="p">)</span><span class="o">.</span><span class="n">tag</span><span class="p">(</span><span class="n">config</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+    <span class="n">tensorboard_val_log_path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span>
+        <span class="n">default_value</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+        <span class="n">allow_none</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="n">exists</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+        <span class="n">directory_ok</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+        <span class="n">file_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="n">help</span><span class="o">=</span><span class="p">(</span>
+            <span class="s2">"Path to additionally save the tensorboard validation log. "</span>
+            <span class="s2">"Tensorboard validation log is always saved in the output directory. "</span>
+            <span class="s2">"The filename must contain 'tfevents' for TensorBoard to discover it."</span>
+        <span class="p">),</span>
+    <span class="p">)</span><span class="o">.</span><span class="n">tag</span><span class="p">(</span><span class="n">config</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
     <span class="n">aliases</span> <span class="o">=</span> <span class="p">{</span>
         <span class="s2">"signal"</span><span class="p">:</span> <span class="s2">"TrainCTLearnModel.input_dir_signal"</span><span class="p">,</span>
         <span class="s2">"background"</span><span class="p">:</span> <span class="s2">"TrainCTLearnModel.input_dir_background"</span><span class="p">,</span>
@@ -693,6 +746,9 @@
         <span class="s2">"batch-size"</span><span class="p">:</span> <span class="s2">"TrainCTLearnModel.batch_size"</span><span class="p">,</span>
         <span class="s2">"random-seed"</span><span class="p">:</span> <span class="s2">"TrainCTLearnModel.random_seed"</span><span class="p">,</span>
         <span class="s2">"save-best-val"</span><span class="p">:</span> <span class="s2">"TrainCTLearnModel.save_best_validation_only"</span><span class="p">,</span>
+        <span class="s2">"csv-summary"</span><span class="p">:</span> <span class="s2">"TrainCTLearnModel.csv_summary_path"</span><span class="p">,</span>
+        <span class="s2">"tensorboard-train-log"</span><span class="p">:</span> <span class="s2">"TrainCTLearnModel.tensorboard_train_log_path"</span><span class="p">,</span>
+        <span class="s2">"tensorboard-val-log"</span><span class="p">:</span> <span class="s2">"TrainCTLearnModel.tensorboard_val_log_path"</span><span class="p">,</span>
         <span class="p">(</span><span class="s2">"o"</span><span class="p">,</span> <span class="s2">"output"</span><span class="p">):</span> <span class="s2">"TrainCTLearnModel.output_dir"</span><span class="p">,</span>
     <span class="p">}</span>
 
@@ -709,6 +765,15 @@
 <span class="sd">        to ensure everything is ready before the core processing begins.</span>
 <span class="sd">        """</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">log</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s2">"ctlearn version </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">ctlearn_version</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">option</span><span class="p">,</span> <span class="n">path</span> <span class="ow">in</span> <span class="p">(</span>
+            <span class="p">(</span><span class="s2">"--tensorboard-train-log"</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">tensorboard_train_log_path</span><span class="p">),</span>
+            <span class="p">(</span><span class="s2">"--tensorboard-val-log"</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">tensorboard_val_log_path</span><span class="p">),</span>
+        <span class="p">):</span>
+            <span class="k">if</span> <span class="n">path</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="s2">"tfevents"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">path</span><span class="o">.</span><span class="n">name</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">ToolConfigurationError</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">option</span><span class="si">}</span><span class="s2"> filename must contain 'tfevents' for TensorBoard "</span>
+                    <span class="s2">"to discover it."</span>
+                <span class="p">)</span>
         <span class="c1"># Check if the output directory exists</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">output_dir</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
             <span class="k">raise</span> <span class="n">ToolConfigurationError</span><span class="p">(</span>
@@ -837,15 +902,38 @@
 <div class="viewcode-block" id="TrainCTLearnModel.finish">
 <a class="viewcode-back" href="../../../api/ctlearn.tools.train_model.TrainCTLearnModel.html#ctlearn.tools.TrainCTLearnModel.finish">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">finish</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""</span>
-<span class="sd">        Perform final cleanup and save metadata after the core logic completes.</span>
-
-<span class="sd">        This method writes provenance data (such as configuration and execution context)</span>
-<span class="sd">        to the output file, finalizes tables, and ensures all file handlers are safely closed.</span>
-<span class="sd">        """</span>
+<span class="w">        </span><span class="sd">"""Finalize the tool execution, copy outputs to custom paths, and write configuration and provenance logs."""</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_copy_outputs_to_custom_paths</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_write_config_file</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">log</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s2">"Tool is shutting down"</span><span class="p">)</span></div>
 
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_copy_outputs_to_custom_paths</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Copy selected outputs to their custom paths."""</span>
+        <span class="c1"># Copy the trained model to the custom path if selected</span>
+        <span class="n">output_dir_model_path</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">output_dir</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"ctlearn_model</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">model_path</span><span class="o">.</span><span class="n">suffix</span><span class="si">}</span><span class="s2">"</span>
+        <span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">model_path</span> <span class="o">!=</span> <span class="n">output_dir_model_path</span><span class="p">:</span>
+            <span class="n">shutil</span><span class="o">.</span><span class="n">copy2</span><span class="p">(</span><span class="n">output_dir_model_path</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">model_path</span><span class="p">)</span>
+        <span class="c1"># Copy the training log to the custom path if selected</span>
+        <span class="n">csv_summary</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">output_dir</span> <span class="o">/</span> <span class="s2">"training_log.csv"</span>
+        <span class="k">if</span> <span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">csv_summary_path</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+            <span class="ow">and</span> <span class="n">csv_summary</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">csv_summary_path</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
+        <span class="p">):</span>
+            <span class="n">shutil</span><span class="o">.</span><span class="n">copy2</span><span class="p">(</span><span class="n">csv_summary</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">csv_summary_path</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">directory</span><span class="p">,</span> <span class="n">destination</span> <span class="ow">in</span> <span class="p">(</span>
+            <span class="p">(</span><span class="s2">"train"</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">tensorboard_train_log_path</span><span class="p">),</span>
+            <span class="p">(</span><span class="s2">"validation"</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">tensorboard_val_log_path</span><span class="p">),</span>
+        <span class="p">):</span>
+            <span class="k">if</span> <span class="n">destination</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="n">source_dir</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">output_dir</span> <span class="o">/</span> <span class="n">directory</span>
+            <span class="n">event_file</span> <span class="o">=</span> <span class="p">[</span><span class="n">path</span> <span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">source_dir</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="s2">"events.out.tfevents.*"</span><span class="p">)][</span><span class="mi">0</span><span class="p">]</span>
+            <span class="k">if</span> <span class="n">event_file</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span> <span class="o">!=</span> <span class="n">destination</span><span class="o">.</span><span class="n">resolve</span><span class="p">():</span>
+                <span class="n">destination</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+                <span class="n">shutil</span><span class="o">.</span><span class="n">copy2</span><span class="p">(</span><span class="n">event_file</span><span class="p">,</span> <span class="n">destination</span><span class="p">)</span>
 
 <div class="viewcode-block" id="TrainCTLearnModel.write_provenance">
 <a class="viewcode-back" href="../../../api/ctlearn.tools.train_model.TrainCTLearnModel.html#ctlearn.tools.TrainCTLearnModel.write_provenance">[docs]</a>
@@ -910,7 +998,7 @@
 
   <p class="copyright">
     
-      © Copyright CTLearn devs.  Last updated 01 Dec 2026 11:08.
+      © Copyright CTLearn devs.  Last updated 02 Dec 2026 10:47.
       <br/>
     
   </p>

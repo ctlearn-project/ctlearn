@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Change Log &#8212; ctlearn 0.11.2.dev8+ga8d8a3042 documentation</title>
+    <title>Change Log &#8212; ctlearn 0.11.2.dev46+g694f819b5 documentation</title>
   
   
   
@@ -45,7 +45,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="_static/documentation_options.js?v=bdd77e88"></script>
+    <script src="_static/documentation_options.js?v=bc118dba"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/sg-tags.js?v=d80f6fa4"></script>
@@ -66,7 +66,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.11.2.dev8+ga8d8a3042" />
+  <meta name="docsearch:version" content="0.11.2.dev46+g694f819b5" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -143,8 +143,8 @@
     
     
     
-    <img src="_static/ctlearn_logo_transparent.png" class="logo__image only-dark" alt="ctlearn 0.11.2.dev8+ga8d8a3042 documentation - Home"/>
-    <img src="_static/ctlearn_logo_transparent.png" class="logo__image only-light pst-js-only" alt="ctlearn 0.11.2.dev8+ga8d8a3042 documentation - Home"/>
+    <img src="_static/ctlearn_logo_transparent.png" class="logo__image only-dark" alt="ctlearn 0.11.2.dev46+g694f819b5 documentation - Home"/>
+    <img src="_static/ctlearn_logo_transparent.png" class="logo__image only-light pst-js-only" alt="ctlearn 0.11.2.dev46+g694f819b5 documentation - Home"/>
   
   
 </a></div>
@@ -189,6 +189,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="developer-guide/index.html">
     Developer Guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="workflows/index.html">
+    CWL Workflows
   </a>
 </li>
 
@@ -349,6 +356,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="workflows/index.html">
+    CWL Workflows
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="api-reference/index.html">
     API Docs
   </a>
@@ -492,8 +506,8 @@
                   
   <section id="change-log">
 <h1>Change Log<a class="headerlink" href="#change-log" title="Link to this heading">#</a></h1>
-<section id="ctlearn-0-11-2-dev8-ga8d8a3042-2026-12-01">
-<h2>ctlearn 0.11.2.dev8+ga8d8a3042 (2026-12-01)<a class="headerlink" href="#ctlearn-0-11-2-dev8-ga8d8a3042-2026-12-01" title="Link to this heading">#</a></h2>
+<section id="ctlearn-0-11-2-dev46-g694f819b5-2026-12-02">
+<h2>ctlearn 0.11.2.dev46+g694f819b5 (2026-12-02)<a class="headerlink" href="#ctlearn-0-11-2-dev46-g694f819b5-2026-12-02" title="Link to this heading">#</a></h2>
 <section id="api-changes">
 <h3>API Changes<a class="headerlink" href="#api-changes" title="Link to this heading">#</a></h3>
 </section>
@@ -509,9 +523,20 @@
 </section>
 <section id="new-features">
 <h3>New Features<a class="headerlink" href="#new-features" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p>Added Common Workflow Language (CWL) definitions to CTLearn, packaged in <code class="docutils literal notranslate"><span class="pre">ctlearn.workflows</span></code> and documented in the new “CWL Workflows” section. They include command-line tool wrappers for training Keras and PyTorch models for all reconstruction tasks, mono and stereo prediction, <code class="docutils literal notranslate"><span class="pre">ctapipe-process</span></code> and <code class="docutils literal notranslate"><span class="pre">ctapipe-merge</span></code>. They also include workflows for processing DL0 to DL2, for processing, merging and training (with optional chunked merging of the training files), and for processing, merging, training and predicting. Monoscopic R1 waveform data is supported via the <code class="docutils literal notranslate"><span class="pre">waveform_flag</span></code> option. [<a class="reference external" href="https://github.com/ctlearn-project/ctlearn/pull/328">#328</a>]</p></li>
+<li><p>Added <code class="docutils literal notranslate"><span class="pre">select_subarray_events.py</span></code> to select subarray-level DL2 predictions
+across telescope combinations, preferring valid predictions with the most
+telescopes for each event. Documented the script and added download links for
+the supplementary scripts. [<a class="reference external" href="https://github.com/ctlearn-project/ctlearn/pull/337">#337</a>]</p></li>
+</ul>
 </section>
 <section id="maintenance">
 <h3>Maintenance<a class="headerlink" href="#maintenance" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p>Bumped dependencies to <code class="docutils literal notranslate"><span class="pre">dl1dh</span> <span class="pre">v0.15.0</span></code> and <code class="docutils literal notranslate"><span class="pre">ctapipe</span> <span class="pre">v0.33.0</span></code>. [<a class="reference external" href="https://github.com/ctlearn-project/ctlearn/pull/335">#335</a>]</p></li>
+<li><p>Moved the data loading classes <code class="docutils literal notranslate"><span class="pre">KerasSequence</span></code> and <code class="docutils literal notranslate"><span class="pre">PyTorchDataset</span></code> from <code class="docutils literal notranslate"><span class="pre">ctlearn.core</span></code> into the new <code class="docutils literal notranslate"><span class="pre">ctlearn.io</span></code> module. [<a class="reference external" href="https://github.com/ctlearn-project/ctlearn/pull/336">#336</a>]</p></li>
+</ul>
 </section>
 <section id="refactoring-and-optimization">
 <h3>Refactoring and Optimization<a class="headerlink" href="#refactoring-and-optimization" title="Link to this heading">#</a></h3>
@@ -647,7 +672,7 @@ deploys the generated HTML to GitHub Pages on pushes to <code class="docutils li
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ctlearn-0-11-2-dev8-ga8d8a3042-2026-12-01">ctlearn 0.11.2.dev8+ga8d8a3042 (2026-12-01)</a><ul class="nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ctlearn-0-11-2-dev46-g694f819b5-2026-12-02">ctlearn 0.11.2.dev46+g694f819b5 (2026-12-02)</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#api-changes">API Changes</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#bug-fixes">Bug Fixes</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#data-model-changes">Data Model Changes</a></li>
@@ -711,7 +736,7 @@ deploys the generated HTML to GitHub Pages on pushes to <code class="docutils li
 
   <p class="copyright">
     
-      © Copyright CTLearn devs.  Last updated 01 Dec 2026 11:08.
+      © Copyright CTLearn devs.  Last updated 02 Dec 2026 10:47.
       <br/>
     
   </p>

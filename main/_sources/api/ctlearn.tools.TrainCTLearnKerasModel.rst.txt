@@ -10,8 +10,11 @@ TrainCTLearnKerasModel
 
    .. autosummary::
 
+      ~TrainCTLearnKerasModel.aliases
+      ~TrainCTLearnKerasModel.classes
       ~TrainCTLearnKerasModel.description
       ~TrainCTLearnKerasModel.examples
+      ~TrainCTLearnKerasModel.model_path
       ~TrainCTLearnKerasModel.name
 
    .. rubric:: Methods Summary
@@ -23,8 +26,11 @@ TrainCTLearnKerasModel
 
    .. rubric:: Attributes Documentation
 
+   .. autoattribute:: aliases
+   .. autoattribute:: classes
    .. autoattribute:: description
    .. autoattribute:: examples
+   .. autoattribute:: model_path
    .. autoattribute:: name
 
    .. rubric:: Methods Documentation

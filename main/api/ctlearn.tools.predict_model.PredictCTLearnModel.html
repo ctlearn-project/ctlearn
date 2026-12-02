@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>PredictCTLearnModel &#8212; ctlearn 0.11.2.dev8+ga8d8a3042 documentation</title>
+    <title>PredictCTLearnModel &#8212; ctlearn 0.11.2.dev46+g694f819b5 documentation</title>
   
   
   
@@ -45,7 +45,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=bdd77e88"></script>
+    <script src="../_static/documentation_options.js?v=bc118dba"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -67,7 +67,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.11.2.dev8+ga8d8a3042" />
+  <meta name="docsearch:version" content="0.11.2.dev46+g694f819b5" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -144,8 +144,8 @@
     
     
     
-    <img src="../_static/ctlearn_logo_transparent.png" class="logo__image only-dark" alt="ctlearn 0.11.2.dev8+ga8d8a3042 documentation - Home"/>
-    <img src="../_static/ctlearn_logo_transparent.png" class="logo__image only-light pst-js-only" alt="ctlearn 0.11.2.dev8+ga8d8a3042 documentation - Home"/>
+    <img src="../_static/ctlearn_logo_transparent.png" class="logo__image only-dark" alt="ctlearn 0.11.2.dev46+g694f819b5 documentation - Home"/>
+    <img src="../_static/ctlearn_logo_transparent.png" class="logo__image only-light pst-js-only" alt="ctlearn 0.11.2.dev46+g694f819b5 documentation - Home"/>
   
   
 </a></div>
@@ -190,6 +190,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../developer-guide/index.html">
     Developer Guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../workflows/index.html">
+    CWL Workflows
   </a>
 </li>
 
@@ -345,6 +352,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../developer-guide/index.html">
     Developer Guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../workflows/index.html">
+    CWL Workflows
   </a>
 </li>
 
@@ -507,8 +521,8 @@
 <p>This class handles the prediction of the gammaness, energy and arrival direction from pixel-wise image
 or waveform data. It also supports the extraction of the feature vectors from the backbone submodel to
 store them in the output file. The input data is loaded from the input url using the
-<code class="docutils literal notranslate"><span class="pre">~dl1_data_handler.reader.DLDataReader</span></code> and <code class="docutils literal notranslate"><span class="pre">~ctlearn.core.keras.sequence.KerasSequence</span></code> or
-<code class="docutils literal notranslate"><span class="pre">~ctlearn.core.pytorch.dataset.PyTorchDataset</span></code>.
+<code class="docutils literal notranslate"><span class="pre">~dl1_data_handler.io.reader.base.DLDataReader</span></code> and <code class="docutils literal notranslate"><span class="pre">~ctlearn.io.keras.sequence.KerasSequence</span></code> or
+<code class="docutils literal notranslate"><span class="pre">~ctlearn.io.pytorch.dataset.PyTorchDataset</span></code>.
 The prediction is performed using the CTLearn models. The data is stored in the output file
 following the ctapipe DL2 data format. By default, waveforms and images are not copied to the DL2 output file
 unless explicitly enabled in the configuration. The <code class="docutils literal notranslate"><span class="pre">start</span></code> method is implemented in the subclasses to
@@ -550,7 +564,7 @@ of the primary particle arrival direction based on spherical coordinate offsets.
 </dd>
 <dt>strategy<span class="classifier">tf.distribute.Strategy</span></dt><dd><p>MirroredStrategy to distribute the prediction.</p>
 </dd>
-<dt>data_loader<span class="classifier">ctlearn.core.keras.sequence.KerasSequence</span></dt><dd><p>KerasSequence object to load the data.</p>
+<dt>data_loader<span class="classifier">ctlearn.io.keras.sequence.KerasSequence</span></dt><dd><p>KerasSequence object to load the data.</p>
 </dd>
 <dt>indices<span class="classifier">list of int</span></dt><dd><p>List of indices for the data loaders.</p>
 </dd>
@@ -674,7 +688,7 @@ of the primary particle arrival direction based on spherical coordinate offsets.
 
 <dl class="py attribute">
 <dt class="sig sig-object py" id="ctlearn.tools.predict_model.PredictCTLearnModel.classes">
-<span class="sig-name descname"><span class="pre">classes</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">[&lt;class</span> <span class="pre">'dl1_data_handler.reader.DLDataReader'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'dl1_data_handler.reader.DLImageReader'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'dl1_data_handler.reader.DLWaveformReader'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'dl1_data_handler.reader.DLFeatureVectorReader'&gt;]</span></span><a class="headerlink" href="#ctlearn.tools.predict_model.PredictCTLearnModel.classes" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">classes</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">[&lt;class</span> <span class="pre">'dl1_data_handler.io.reader.base.DLDataReader'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'dl1_data_handler.io.reader.feature.DLFeatureVectorReader'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'dl1_data_handler.io.reader.image.DLImageReader'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'dl1_data_handler.io.reader.waveform.DLWaveformReader'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'dl1_data_handler.io.reader.waveform.DLTriggerReader'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'dl1_data_handler.io.reader.trigger.DLTriggerReader'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'dl1_data_handler.io.reader.waveform.DLFeatureVectorReader'&gt;]</span></span><a class="headerlink" href="#ctlearn.tools.predict_model.PredictCTLearnModel.classes" title="Link to this definition">#</a></dt>
 <dd></dd></dl>
 
 <dl class="py attribute">
@@ -916,7 +930,7 @@ to ensure everything is ready before the core processing begins.</p>
 
   <p class="copyright">
     
-      © Copyright CTLearn devs.  Last updated 01 Dec 2026 11:08.
+      © Copyright CTLearn devs.  Last updated 02 Dec 2026 10:47.
       <br/>
     
   </p>

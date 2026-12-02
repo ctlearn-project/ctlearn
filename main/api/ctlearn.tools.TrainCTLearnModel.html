@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>TrainCTLearnModel &#8212; ctlearn 0.11.2.dev8+ga8d8a3042 documentation</title>
+    <title>TrainCTLearnModel &#8212; ctlearn 0.11.2.dev46+g694f819b5 documentation</title>
   
   
   
@@ -45,7 +45,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=bdd77e88"></script>
+    <script src="../_static/documentation_options.js?v=bc118dba"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -67,7 +67,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.11.2.dev8+ga8d8a3042" />
+  <meta name="docsearch:version" content="0.11.2.dev46+g694f819b5" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -144,8 +144,8 @@
     
     
     
-    <img src="../_static/ctlearn_logo_transparent.png" class="logo__image only-dark" alt="ctlearn 0.11.2.dev8+ga8d8a3042 documentation - Home"/>
-    <img src="../_static/ctlearn_logo_transparent.png" class="logo__image only-light pst-js-only" alt="ctlearn 0.11.2.dev8+ga8d8a3042 documentation - Home"/>
+    <img src="../_static/ctlearn_logo_transparent.png" class="logo__image only-dark" alt="ctlearn 0.11.2.dev46+g694f819b5 documentation - Home"/>
+    <img src="../_static/ctlearn_logo_transparent.png" class="logo__image only-light pst-js-only" alt="ctlearn 0.11.2.dev46+g694f819b5 documentation - Home"/>
   
   
 </a></div>
@@ -190,6 +190,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../developer-guide/index.html">
     Developer Guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../workflows/index.html">
+    CWL Workflows
   </a>
 </li>
 
@@ -345,6 +352,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../developer-guide/index.html">
     Developer Guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../workflows/index.html">
+    CWL Workflows
   </a>
 </li>
 
@@ -517,55 +531,64 @@
 <tr class="row-odd"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.classes" title="ctlearn.tools.TrainCTLearnModel.classes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">classes</span></code></a></p></td>
 <td><p></p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.dl1dh_reader_type" title="ctlearn.tools.TrainCTLearnModel.dl1dh_reader_type"><code class="xref py py-obj docutils literal notranslate"><span class="pre">dl1dh_reader_type</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.csv_summary_path" title="ctlearn.tools.TrainCTLearnModel.csv_summary_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">csv_summary_path</span></code></a></p></td>
+<td><p>Path to additionally save the training summary.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.dl1dh_reader_type" title="ctlearn.tools.TrainCTLearnModel.dl1dh_reader_type"><code class="xref py py-obj docutils literal notranslate"><span class="pre">dl1dh_reader_type</span></code></a></p></td>
 <td><p></p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.early_stopping" title="ctlearn.tools.TrainCTLearnModel.early_stopping"><code class="xref py py-obj docutils literal notranslate"><span class="pre">early_stopping</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.early_stopping" title="ctlearn.tools.TrainCTLearnModel.early_stopping"><code class="xref py py-obj docutils literal notranslate"><span class="pre">early_stopping</span></code></a></p></td>
 <td><p>Early stopping parameters for the Keras callback or the PyTorch scheduler.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.file_pattern_background" title="ctlearn.tools.TrainCTLearnModel.file_pattern_background"><code class="xref py py-obj docutils literal notranslate"><span class="pre">file_pattern_background</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.file_pattern_background" title="ctlearn.tools.TrainCTLearnModel.file_pattern_background"><code class="xref py py-obj docutils literal notranslate"><span class="pre">file_pattern_background</span></code></a></p></td>
 <td><p>List of specific file pattern for matching files in <code class="docutils literal notranslate"><span class="pre">input_dir_background</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.file_pattern_signal" title="ctlearn.tools.TrainCTLearnModel.file_pattern_signal"><code class="xref py py-obj docutils literal notranslate"><span class="pre">file_pattern_signal</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.file_pattern_signal" title="ctlearn.tools.TrainCTLearnModel.file_pattern_signal"><code class="xref py py-obj docutils literal notranslate"><span class="pre">file_pattern_signal</span></code></a></p></td>
 <td><p>List of specific file pattern for matching files in <code class="docutils literal notranslate"><span class="pre">input_dir_signal</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.input_dir_background" title="ctlearn.tools.TrainCTLearnModel.input_dir_background"><code class="xref py py-obj docutils literal notranslate"><span class="pre">input_dir_background</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.input_dir_background" title="ctlearn.tools.TrainCTLearnModel.input_dir_background"><code class="xref py py-obj docutils literal notranslate"><span class="pre">input_dir_background</span></code></a></p></td>
 <td><p>Input directory for background events</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.input_dir_signal" title="ctlearn.tools.TrainCTLearnModel.input_dir_signal"><code class="xref py py-obj docutils literal notranslate"><span class="pre">input_dir_signal</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.input_dir_signal" title="ctlearn.tools.TrainCTLearnModel.input_dir_signal"><code class="xref py py-obj docutils literal notranslate"><span class="pre">input_dir_signal</span></code></a></p></td>
 <td><p>Input directory for signal events</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.lr_reducing" title="ctlearn.tools.TrainCTLearnModel.lr_reducing"><code class="xref py py-obj docutils literal notranslate"><span class="pre">lr_reducing</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.lr_reducing" title="ctlearn.tools.TrainCTLearnModel.lr_reducing"><code class="xref py py-obj docutils literal notranslate"><span class="pre">lr_reducing</span></code></a></p></td>
 <td><p>Learning rate reducing parameters for the Keras callback or the PyTorch scheduler.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.model_type" title="ctlearn.tools.TrainCTLearnModel.model_type"><code class="xref py py-obj docutils literal notranslate"><span class="pre">model_type</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.model_type" title="ctlearn.tools.TrainCTLearnModel.model_type"><code class="xref py py-obj docutils literal notranslate"><span class="pre">model_type</span></code></a></p></td>
 <td><p>Model type to be used in the Keras or PyTorch framework.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.n_epochs" title="ctlearn.tools.TrainCTLearnModel.n_epochs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">n_epochs</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.n_epochs" title="ctlearn.tools.TrainCTLearnModel.n_epochs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">n_epochs</span></code></a></p></td>
 <td><p>Number of epochs to train the neural network.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.optimizer" title="ctlearn.tools.TrainCTLearnModel.optimizer"><code class="xref py py-obj docutils literal notranslate"><span class="pre">optimizer</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.optimizer" title="ctlearn.tools.TrainCTLearnModel.optimizer"><code class="xref py py-obj docutils literal notranslate"><span class="pre">optimizer</span></code></a></p></td>
 <td><p>Optimizer to use for training.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.output_dir" title="ctlearn.tools.TrainCTLearnModel.output_dir"><code class="xref py py-obj docutils literal notranslate"><span class="pre">output_dir</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.output_dir" title="ctlearn.tools.TrainCTLearnModel.output_dir"><code class="xref py py-obj docutils literal notranslate"><span class="pre">output_dir</span></code></a></p></td>
 <td><p>Output directory for the trained reconstructor.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.random_seed" title="ctlearn.tools.TrainCTLearnModel.random_seed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">random_seed</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.random_seed" title="ctlearn.tools.TrainCTLearnModel.random_seed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">random_seed</span></code></a></p></td>
 <td><p>Random seed for shuffling the data before the training/validation split and after the end of an epoch.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.reco_tasks" title="ctlearn.tools.TrainCTLearnModel.reco_tasks"><code class="xref py py-obj docutils literal notranslate"><span class="pre">reco_tasks</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.reco_tasks" title="ctlearn.tools.TrainCTLearnModel.reco_tasks"><code class="xref py py-obj docutils literal notranslate"><span class="pre">reco_tasks</span></code></a></p></td>
 <td><p>List of reconstruction tasks to perform.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.save_best_validation_only" title="ctlearn.tools.TrainCTLearnModel.save_best_validation_only"><code class="xref py py-obj docutils literal notranslate"><span class="pre">save_best_validation_only</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.save_best_validation_only" title="ctlearn.tools.TrainCTLearnModel.save_best_validation_only"><code class="xref py py-obj docutils literal notranslate"><span class="pre">save_best_validation_only</span></code></a></p></td>
 <td><p>Set whether to save the best validation checkpoint only.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.sort_by_intensity" title="ctlearn.tools.TrainCTLearnModel.sort_by_intensity"><code class="xref py py-obj docutils literal notranslate"><span class="pre">sort_by_intensity</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.sort_by_intensity" title="ctlearn.tools.TrainCTLearnModel.sort_by_intensity"><code class="xref py py-obj docutils literal notranslate"><span class="pre">sort_by_intensity</span></code></a></p></td>
 <td><p>Set whether to sort the telescope images by intensity in the data loader.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.stack_telescope_images" title="ctlearn.tools.TrainCTLearnModel.stack_telescope_images"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stack_telescope_images</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.stack_telescope_images" title="ctlearn.tools.TrainCTLearnModel.stack_telescope_images"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stack_telescope_images</span></code></a></p></td>
 <td><p>Set whether to stack the telescope images in the data loader.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.validation_split" title="ctlearn.tools.TrainCTLearnModel.validation_split"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validation_split</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.tensorboard_train_log_path" title="ctlearn.tools.TrainCTLearnModel.tensorboard_train_log_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">tensorboard_train_log_path</span></code></a></p></td>
+<td><p>Path to additionally save the tensorboard training log.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.tensorboard_val_log_path" title="ctlearn.tools.TrainCTLearnModel.tensorboard_val_log_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">tensorboard_val_log_path</span></code></a></p></td>
+<td><p>Path to additionally save the tensorboard validation log.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.validation_split" title="ctlearn.tools.TrainCTLearnModel.validation_split"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validation_split</span></code></a></p></td>
 <td><p>Fraction of the data to use for validation</p></td>
 </tr>
 </tbody>
@@ -575,7 +598,7 @@
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
 <tr class="row-odd"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.finish" title="ctlearn.tools.TrainCTLearnModel.finish"><code class="xref py py-obj docutils literal notranslate"><span class="pre">finish</span></code></a>()</p></td>
-<td><p>Perform final cleanup and save metadata after the core logic completes.</p></td>
+<td><p>Finalize the tool execution, copy outputs to custom paths, and write configuration and provenance logs.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#ctlearn.tools.TrainCTLearnModel.setup" title="ctlearn.tools.TrainCTLearnModel.setup"><code class="xref py py-obj docutils literal notranslate"><span class="pre">setup</span></code></a>()</p></td>
 <td><p>Initialize the tool configuration, validate parameters, and setup data handlers.</p></td>
@@ -592,7 +615,7 @@
 <p class="rubric">Attributes Documentation</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="ctlearn.tools.TrainCTLearnModel.aliases">
-<span class="sig-name descname"><span class="pre">aliases</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">{'background':</span> <span class="pre">'TrainCTLearnModel.input_dir_background',</span> <span class="pre">'batch-size':</span> <span class="pre">'TrainCTLearnModel.batch_size',</span> <span class="pre">'n-epochs':</span> <span class="pre">'TrainCTLearnModel.n_epochs',</span> <span class="pre">'pattern-background':</span> <span class="pre">'TrainCTLearnModel.file_pattern_background',</span> <span class="pre">'pattern-signal':</span> <span class="pre">'TrainCTLearnModel.file_pattern_signal',</span> <span class="pre">'random-seed':</span> <span class="pre">'TrainCTLearnModel.random_seed',</span> <span class="pre">'reco':</span> <span class="pre">'TrainCTLearnModel.reco_tasks',</span> <span class="pre">'save-best-val':</span> <span class="pre">'TrainCTLearnModel.save_best_validation_only',</span> <span class="pre">'signal':</span> <span class="pre">'TrainCTLearnModel.input_dir_signal',</span> <span class="pre">('o',</span> <span class="pre">'output'):</span> <span class="pre">'TrainCTLearnModel.output_dir'}</span></span><a class="headerlink" href="#ctlearn.tools.TrainCTLearnModel.aliases" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">aliases</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">{'background':</span> <span class="pre">'TrainCTLearnModel.input_dir_background',</span> <span class="pre">'batch-size':</span> <span class="pre">'TrainCTLearnModel.batch_size',</span> <span class="pre">'csv-summary':</span> <span class="pre">'TrainCTLearnModel.csv_summary_path',</span> <span class="pre">'n-epochs':</span> <span class="pre">'TrainCTLearnModel.n_epochs',</span> <span class="pre">'pattern-background':</span> <span class="pre">'TrainCTLearnModel.file_pattern_background',</span> <span class="pre">'pattern-signal':</span> <span class="pre">'TrainCTLearnModel.file_pattern_signal',</span> <span class="pre">'random-seed':</span> <span class="pre">'TrainCTLearnModel.random_seed',</span> <span class="pre">'reco':</span> <span class="pre">'TrainCTLearnModel.reco_tasks',</span> <span class="pre">'save-best-val':</span> <span class="pre">'TrainCTLearnModel.save_best_validation_only',</span> <span class="pre">'signal':</span> <span class="pre">'TrainCTLearnModel.input_dir_signal',</span> <span class="pre">'tensorboard-train-log':</span> <span class="pre">'TrainCTLearnModel.tensorboard_train_log_path',</span> <span class="pre">'tensorboard-val-log':</span> <span class="pre">'TrainCTLearnModel.tensorboard_val_log_path',</span> <span class="pre">('o',</span> <span class="pre">'output'):</span> <span class="pre">'TrainCTLearnModel.output_dir'}</span></span><a class="headerlink" href="#ctlearn.tools.TrainCTLearnModel.aliases" title="Link to this definition">#</a></dt>
 <dd></dd></dl>
 
 <dl class="py attribute">
@@ -603,8 +626,14 @@
 
 <dl class="py attribute">
 <dt class="sig sig-object py" id="ctlearn.tools.TrainCTLearnModel.classes">
-<span class="sig-name descname"><span class="pre">classes</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">[&lt;class</span> <span class="pre">'ctlearn.core.model.CTLearnModel'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'dl1_data_handler.reader.DLDataReader'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'dl1_data_handler.reader.DLImageReader'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'dl1_data_handler.reader.DLWaveformReader'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'dl1_data_handler.reader.DLFeatureVectorReader'&gt;]</span></span><a class="headerlink" href="#ctlearn.tools.TrainCTLearnModel.classes" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">classes</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">[&lt;class</span> <span class="pre">'ctlearn.core.model.CTLearnModel'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'ctlearn.core.keras.model.KerasSingleCNN'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'ctlearn.core.pytorch.model.PyTorchSingleCNN'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'ctlearn.core.keras.model.KerasResNet'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'ctlearn.core.pytorch.model.PyTorchResNet'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'ctlearn.core.keras.model.KerasLoadedModel'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'ctlearn.core.pytorch.model.PyTorchLoadedModel'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'dl1_data_handler.io.reader.base.DLDataReader'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'dl1_data_handler.io.reader.feature.DLFeatureVectorReader'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'dl1_data_handler.io.reader.image.DLImageReader'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'dl1_data_handler.io.reader.waveform.DLWaveformReader'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'dl1_data_handler.io.reader.waveform.DLTriggerReader'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'dl1_data_handler.io.reader.trigger.DLTriggerReader'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'dl1_data_handler.io.reader.waveform.DLFeatureVectorReader'&gt;]</span></span><a class="headerlink" href="#ctlearn.tools.TrainCTLearnModel.classes" title="Link to this definition">#</a></dt>
 <dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="ctlearn.tools.TrainCTLearnModel.csv_summary_path">
+<span class="sig-name descname"><span class="pre">csv_summary_path</span></span><a class="headerlink" href="#ctlearn.tools.TrainCTLearnModel.csv_summary_path" title="Link to this definition">#</a></dt>
+<dd><p>Path to additionally save the training summary. Requires a .csv extension. Summary file is always saved in the output directory.</p>
+</dd></dl>
 
 <dl class="py attribute">
 <dt class="sig sig-object py" id="ctlearn.tools.TrainCTLearnModel.dl1dh_reader_type">
@@ -703,6 +732,18 @@
 </dd></dl>
 
 <dl class="py attribute">
+<dt class="sig sig-object py" id="ctlearn.tools.TrainCTLearnModel.tensorboard_train_log_path">
+<span class="sig-name descname"><span class="pre">tensorboard_train_log_path</span></span><a class="headerlink" href="#ctlearn.tools.TrainCTLearnModel.tensorboard_train_log_path" title="Link to this definition">#</a></dt>
+<dd><p>Path to additionally save the tensorboard training log. Tensorboard training log is always saved in the output directory. The filename must contain ‘tfevents’ for TensorBoard to discover it.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="ctlearn.tools.TrainCTLearnModel.tensorboard_val_log_path">
+<span class="sig-name descname"><span class="pre">tensorboard_val_log_path</span></span><a class="headerlink" href="#ctlearn.tools.TrainCTLearnModel.tensorboard_val_log_path" title="Link to this definition">#</a></dt>
+<dd><p>Path to additionally save the tensorboard validation log. Tensorboard validation log is always saved in the output directory. The filename must contain ‘tfevents’ for TensorBoard to discover it.</p>
+</dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="ctlearn.tools.TrainCTLearnModel.validation_split">
 <span class="sig-name descname"><span class="pre">validation_split</span></span><a class="headerlink" href="#ctlearn.tools.TrainCTLearnModel.validation_split" title="Link to this definition">#</a></dt>
 <dd><p>Fraction of the data to use for validation</p>
@@ -712,9 +753,7 @@
 <dl class="py method">
 <dt class="sig sig-object py" id="ctlearn.tools.TrainCTLearnModel.finish">
 <span class="sig-name descname"><span class="pre">finish</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ctlearn/tools/train_model.html#TrainCTLearnModel.finish"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ctlearn.tools.TrainCTLearnModel.finish" title="Link to this definition">#</a></dt>
-<dd><p>Perform final cleanup and save metadata after the core logic completes.</p>
-<p>This method writes provenance data (such as configuration and execution context)
-to the output file, finalizes tables, and ensures all file handlers are safely closed.</p>
+<dd><p>Finalize the tool execution, copy outputs to custom paths, and write configuration and provenance logs.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -793,6 +832,7 @@ to ensure everything is ready before the core processing begins.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ctlearn.tools.TrainCTLearnModel.aliases"><code class="docutils literal notranslate"><span class="pre">TrainCTLearnModel.aliases</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ctlearn.tools.TrainCTLearnModel.batch_size"><code class="docutils literal notranslate"><span class="pre">TrainCTLearnModel.batch_size</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ctlearn.tools.TrainCTLearnModel.classes"><code class="docutils literal notranslate"><span class="pre">TrainCTLearnModel.classes</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ctlearn.tools.TrainCTLearnModel.csv_summary_path"><code class="docutils literal notranslate"><span class="pre">TrainCTLearnModel.csv_summary_path</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ctlearn.tools.TrainCTLearnModel.dl1dh_reader_type"><code class="docutils literal notranslate"><span class="pre">TrainCTLearnModel.dl1dh_reader_type</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ctlearn.tools.TrainCTLearnModel.early_stopping"><code class="docutils literal notranslate"><span class="pre">TrainCTLearnModel.early_stopping</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ctlearn.tools.TrainCTLearnModel.file_pattern_background"><code class="docutils literal notranslate"><span class="pre">TrainCTLearnModel.file_pattern_background</span></code></a></li>
@@ -809,6 +849,8 @@ to ensure everything is ready before the core processing begins.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ctlearn.tools.TrainCTLearnModel.save_best_validation_only"><code class="docutils literal notranslate"><span class="pre">TrainCTLearnModel.save_best_validation_only</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ctlearn.tools.TrainCTLearnModel.sort_by_intensity"><code class="docutils literal notranslate"><span class="pre">TrainCTLearnModel.sort_by_intensity</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ctlearn.tools.TrainCTLearnModel.stack_telescope_images"><code class="docutils literal notranslate"><span class="pre">TrainCTLearnModel.stack_telescope_images</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ctlearn.tools.TrainCTLearnModel.tensorboard_train_log_path"><code class="docutils literal notranslate"><span class="pre">TrainCTLearnModel.tensorboard_train_log_path</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ctlearn.tools.TrainCTLearnModel.tensorboard_val_log_path"><code class="docutils literal notranslate"><span class="pre">TrainCTLearnModel.tensorboard_val_log_path</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ctlearn.tools.TrainCTLearnModel.validation_split"><code class="docutils literal notranslate"><span class="pre">TrainCTLearnModel.validation_split</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ctlearn.tools.TrainCTLearnModel.finish"><code class="docutils literal notranslate"><span class="pre">TrainCTLearnModel.finish()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ctlearn.tools.TrainCTLearnModel.setup"><code class="docutils literal notranslate"><span class="pre">TrainCTLearnModel.setup()</span></code></a></li>
@@ -853,7 +895,7 @@ to ensure everything is ready before the core processing begins.</p>
 
   <p class="copyright">
     
-      © Copyright CTLearn devs.  Last updated 01 Dec 2026 11:08.
+      © Copyright CTLearn devs.  Last updated 02 Dec 2026 10:47.
       <br/>
     
   </p>

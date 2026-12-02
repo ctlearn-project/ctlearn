@@ -13,6 +13,7 @@ TrainCTLearnModel
       ~TrainCTLearnModel.aliases
       ~TrainCTLearnModel.batch_size
       ~TrainCTLearnModel.classes
+      ~TrainCTLearnModel.csv_summary_path
       ~TrainCTLearnModel.dl1dh_reader_type
       ~TrainCTLearnModel.early_stopping
       ~TrainCTLearnModel.file_pattern_background
@@ -29,6 +30,8 @@ TrainCTLearnModel
       ~TrainCTLearnModel.save_best_validation_only
       ~TrainCTLearnModel.sort_by_intensity
       ~TrainCTLearnModel.stack_telescope_images
+      ~TrainCTLearnModel.tensorboard_train_log_path
+      ~TrainCTLearnModel.tensorboard_val_log_path
       ~TrainCTLearnModel.validation_split
 
    .. rubric:: Methods Summary
@@ -45,6 +48,7 @@ TrainCTLearnModel
    .. autoattribute:: aliases
    .. autoattribute:: batch_size
    .. autoattribute:: classes
+   .. autoattribute:: csv_summary_path
    .. autoattribute:: dl1dh_reader_type
    .. autoattribute:: early_stopping
    .. autoattribute:: file_pattern_background
@@ -61,6 +65,8 @@ TrainCTLearnModel
    .. autoattribute:: save_best_validation_only
    .. autoattribute:: sort_by_intensity
    .. autoattribute:: stack_telescope_images
+   .. autoattribute:: tensorboard_train_log_path
+   .. autoattribute:: tensorboard_val_log_path
    .. autoattribute:: validation_split
 
    .. rubric:: Methods Documentation

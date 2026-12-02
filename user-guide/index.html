@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>User Guide &#8212; ctlearn 0.11.2.dev8+ga8d8a3042 documentation</title>
+    <title>User Guide &#8212; ctlearn 0.11.2.dev46+g694f819b5 documentation</title>
   
   
   
@@ -45,7 +45,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=bdd77e88"></script>
+    <script src="../_static/documentation_options.js?v=bc118dba"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -67,7 +67,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.11.2.dev8+ga8d8a3042" />
+  <meta name="docsearch:version" content="0.11.2.dev46+g694f819b5" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -144,8 +144,8 @@
     
     
     
-    <img src="../_static/ctlearn_logo_transparent.png" class="logo__image only-dark" alt="ctlearn 0.11.2.dev8+ga8d8a3042 documentation - Home"/>
-    <img src="../_static/ctlearn_logo_transparent.png" class="logo__image only-light pst-js-only" alt="ctlearn 0.11.2.dev8+ga8d8a3042 documentation - Home"/>
+    <img src="../_static/ctlearn_logo_transparent.png" class="logo__image only-dark" alt="ctlearn 0.11.2.dev46+g694f819b5 documentation - Home"/>
+    <img src="../_static/ctlearn_logo_transparent.png" class="logo__image only-light pst-js-only" alt="ctlearn 0.11.2.dev46+g694f819b5 documentation - Home"/>
   
   
 </a></div>
@@ -190,6 +190,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../developer-guide/index.html">
     Developer Guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../workflows/index.html">
+    CWL Workflows
   </a>
 </li>
 
@@ -345,6 +352,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../developer-guide/index.html">
     Developer Guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../workflows/index.html">
+    CWL Workflows
   </a>
 </li>
 
@@ -640,6 +654,27 @@ $<span class="w"> </span>ctlearn-train-pytorch-model<span class="w"> </span><spa
 </pre></div>
 </div>
 </section>
+<section id="cwl-training-tool">
+<h4>CWL training tool<a class="headerlink" href="#cwl-training-tool" title="Link to this heading">#</a></h4>
+<p>The installed package includes a CWL training tool for both backends. Other
+Python projects can locate and execute it without relying on the source checkout:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">subprocess</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">importlib.resources</span><span class="w"> </span><span class="kn">import</span> <span class="n">as_file</span><span class="p">,</span> <span class="n">files</span>
+
+<span class="n">workflow</span> <span class="o">=</span> <span class="n">files</span><span class="p">(</span><span class="s2">"ctlearn"</span><span class="p">)</span><span class="o">.</span><span class="n">joinpath</span><span class="p">(</span><span class="s2">"workflows"</span><span class="p">,</span> <span class="s2">"train_ctlearn_model.cwl"</span><span class="p">)</span>
+<span class="k">with</span> <span class="n">as_file</span><span class="p">(</span><span class="n">workflow</span><span class="p">)</span> <span class="k">as</span> <span class="n">workflow_path</span><span class="p">:</span>
+    <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">([</span><span class="s2">"cwltool"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">workflow_path</span><span class="p">),</span> <span class="s2">"job.yaml"</span><span class="p">],</span> <span class="n">check</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The <code class="docutils literal notranslate"><span class="pre">as_file</span></code> context must remain open until the CWL runner finishes.
+The installed CTLearn training commands must be available on the runner’s
+<code class="docutils literal notranslate"><span class="pre">PATH</span></code>. Output filenames in the job must be relative to the CWL working
+directory; use <code class="docutils literal notranslate"><span class="pre">cwltool</span> <span class="pre">--outdir</span></code> to choose where results are collected.</p>
+<p>To reference the tool from another CWL workflow, materialize the installed
+<code class="docutils literal notranslate"><span class="pre">workflows</span></code> directory before generating or running the parent workflow and
+set the step’s <code class="docutils literal notranslate"><span class="pre">run</span></code> field to the resulting CWL file path or URI. Keep
+relative paths between any workflow files intact.</p>
+</section>
 <section id="prediction-tools">
 <h4>Prediction tools<a class="headerlink" href="#prediction-tools" title="Link to this heading">#</a></h4>
 <p>To predict with a trained Keras or PyTorch model, use the <code class="docutils literal notranslate"><span class="pre">ctlearn-predict-mono-model</span></code> or <code class="docutils literal notranslate"><span class="pre">ctlearn-predict-stereo-model</span></code> command.
@@ -648,6 +683,11 @@ The following command will display all available options for predicting with a C
 $<span class="w"> </span>ctlearn-predict-stereo-model<span class="w"> </span>--help-all
 </pre></div>
 </div>
+<p>The installed package also includes the CWL prediction tool at
+<code class="docutils literal notranslate"><span class="pre">workflows/predict_ctlearn_models.cwl</span></code>. Select <code class="docutils literal notranslate"><span class="pre">mono</span></code> or <code class="docutils literal notranslate"><span class="pre">stereo</span></code> and
+provide the input data, model files and reader configuration as described in
+the <a class="reference internal" href="../api-reference/cwl/index.html#cwl-tools"><span class="std std-ref">CWL tool reference</span></a>. The model files must use the same
+framework. Output filenames are relative to the CWL working directory.</p>
 <p><strong>Example: Predicting with a trained mono classification model</strong></p>
 <p>Use the same reader configuration as for training:</p>
 <div class="sd-tab-set docutils">
@@ -792,6 +832,7 @@ follows the <code class="docutils literal notranslate"><span class="pre">ctapipe
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#installation-for-users">Installation for Users</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#basic-package-usage">Basic package usage</a><ul class="nav section-nav flex-column">
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#training-tools">Training tools</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#cwl-training-tool">CWL training tool</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#prediction-tools">Prediction tools</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#lst-1-prediction-tool">LST-1 prediction tool</a></li>
 </ul>
@@ -835,7 +876,7 @@ follows the <code class="docutils literal notranslate"><span class="pre">ctapipe
 
   <p class="copyright">
     
-      © Copyright CTLearn devs.  Last updated 01 Dec 2026 11:08.
+      © Copyright CTLearn devs.  Last updated 02 Dec 2026 10:47.
       <br/>
     
   </p>

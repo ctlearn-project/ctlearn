@@ -22,17 +22,14 @@ from pathlib import Path
 
 from ctapipe import __version__ as ctapipe_version
 from ctapipe.core import run_tool
+from ctapipe.io.metadata import ProductMetadata
 from ctapipe.tools.process import ProcessorTool
 from ctapipe.utils.download import download_file
-from dl1_data_handler.reader import DLImageReader, DLWaveformReader
+from dl1_data_handler.io.reader.image import DLImageReader
+from dl1_data_handler.io.reader.waveform import DLWaveformReader
 from matplotlib import animation as ani
 from matplotlib import pyplot as plt
 from traitlets.config.loader import Config
-
-try:
-    from ctapipe.io.metadata import ProductMetadata
-except ImportError:
-    ProductMetadata = None
 
 ######################################################################
 # Set a limit on the number of events (optional)

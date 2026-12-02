@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Core Structures (~ctlearn.core) &#8212; ctlearn 0.11.2.dev8+ga8d8a3042 documentation</title>
+    <title>Core Structures (~ctlearn.core) &#8212; ctlearn 0.11.2.dev46+g694f819b5 documentation</title>
   
   
   
@@ -45,7 +45,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=bdd77e88"></script>
+    <script src="../../_static/documentation_options.js?v=bc118dba"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -67,7 +67,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.11.2.dev8+ga8d8a3042" />
+  <meta name="docsearch:version" content="0.11.2.dev46+g694f819b5" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -144,8 +144,8 @@
     
     
     
-    <img src="../../_static/ctlearn_logo_transparent.png" class="logo__image only-dark" alt="ctlearn 0.11.2.dev8+ga8d8a3042 documentation - Home"/>
-    <img src="../../_static/ctlearn_logo_transparent.png" class="logo__image only-light pst-js-only" alt="ctlearn 0.11.2.dev8+ga8d8a3042 documentation - Home"/>
+    <img src="../../_static/ctlearn_logo_transparent.png" class="logo__image only-dark" alt="ctlearn 0.11.2.dev46+g694f819b5 documentation - Home"/>
+    <img src="../../_static/ctlearn_logo_transparent.png" class="logo__image only-light pst-js-only" alt="ctlearn 0.11.2.dev46+g694f819b5 documentation - Home"/>
   
   
 </a></div>
@@ -190,6 +190,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../../developer-guide/index.html">
     Developer Guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../workflows/index.html">
+    CWL Workflows
   </a>
 </li>
 
@@ -345,6 +352,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../../developer-guide/index.html">
     Developer Guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../workflows/index.html">
+    CWL Workflows
   </a>
 </li>
 
@@ -555,41 +569,35 @@
 <tr class="row-odd"><td><p><a class="reference internal" href="../../api/ctlearn.core.KerasLoadedModel.html#ctlearn.core.KerasLoadedModel" title="ctlearn.core.KerasLoadedModel"><code class="xref py py-obj docutils literal notranslate"><span class="pre">KerasLoadedModel</span></code></a>(*args, **kwargs)</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">LoadedModel</span></code> is a pre-trained Keras model.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../../api/ctlearn.core.KerasSequence.html#ctlearn.core.KerasSequence" title="ctlearn.core.KerasSequence"><code class="xref py py-obj docutils literal notranslate"><span class="pre">KerasSequence</span></code></a>(DLDataReader, indices, tasks)</p></td>
-<td><p>Generates batches for Keras application.</p></td>
-</tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../../api/ctlearn.core.BasicBlock.html#ctlearn.core.BasicBlock" title="ctlearn.core.BasicBlock"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BasicBlock</span></code></a>(in_channels, out_channels[, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="../../api/ctlearn.core.BasicBlock.html#ctlearn.core.BasicBlock" title="ctlearn.core.BasicBlock"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BasicBlock</span></code></a>(in_channels, out_channels[, ...])</p></td>
 <td><p>Basic block for ResNet architectures.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../../api/ctlearn.core.BottleneckBlock.html#ctlearn.core.BottleneckBlock" title="ctlearn.core.BottleneckBlock"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BottleneckBlock</span></code></a>(in_channels, base_filters[, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="../../api/ctlearn.core.BottleneckBlock.html#ctlearn.core.BottleneckBlock" title="ctlearn.core.BottleneckBlock"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BottleneckBlock</span></code></a>(in_channels, base_filters[, ...])</p></td>
 <td><p>Bottleneck block for deeper ResNet architectures.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../../api/ctlearn.core.MultiFullyConnectedHead.html#ctlearn.core.MultiFullyConnectedHead" title="ctlearn.core.MultiFullyConnectedHead"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MultiFullyConnectedHead</span></code></a>(heads_dict[, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="../../api/ctlearn.core.MultiFullyConnectedHead.html#ctlearn.core.MultiFullyConnectedHead" title="ctlearn.core.MultiFullyConnectedHead"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MultiFullyConnectedHead</span></code></a>(heads_dict[, ...])</p></td>
 <td><p>A PyTorch container module to hold the multi-task fully connected heads.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../../api/ctlearn.core.PyTorchConvBackend.html#ctlearn.core.PyTorchConvBackend" title="ctlearn.core.PyTorchConvBackend"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PyTorchConvBackend</span></code></a>()</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="../../api/ctlearn.core.PyTorchConvBackend.html#ctlearn.core.PyTorchConvBackend" title="ctlearn.core.PyTorchConvBackend"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PyTorchConvBackend</span></code></a>()</p></td>
 <td><p>Select PyTorch layers for square or hexagonal model backbones.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../../api/ctlearn.core.PyTorchSingleCNN.html#ctlearn.core.PyTorchSingleCNN" title="ctlearn.core.PyTorchSingleCNN"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PyTorchSingleCNN</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="../../api/ctlearn.core.PyTorchSingleCNN.html#ctlearn.core.PyTorchSingleCNN" title="ctlearn.core.PyTorchSingleCNN"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PyTorchSingleCNN</span></code></a>(*args, **kwargs)</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">SingleCNN</span></code> is a simple convolutional neural network model implemented in PyTorch.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../../api/ctlearn.core.PyTorchResNet.html#ctlearn.core.PyTorchResNet" title="ctlearn.core.PyTorchResNet"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PyTorchResNet</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="../../api/ctlearn.core.PyTorchResNet.html#ctlearn.core.PyTorchResNet" title="ctlearn.core.PyTorchResNet"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PyTorchResNet</span></code></a>(*args, **kwargs)</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">PyTorchResNet</span></code> is a residual neural network model implemented in PyTorch.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../../api/ctlearn.core.PyTorchLoadedModel.html#ctlearn.core.PyTorchLoadedModel" title="ctlearn.core.PyTorchLoadedModel"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PyTorchLoadedModel</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="../../api/ctlearn.core.PyTorchLoadedModel.html#ctlearn.core.PyTorchLoadedModel" title="ctlearn.core.PyTorchLoadedModel"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PyTorchLoadedModel</span></code></a>(*args, **kwargs)</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">PyTorchLoadedModel</span></code> is a pre-trained PyTorch model wrapper.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../../api/ctlearn.core.DualSqueezeExciteBlock.html#ctlearn.core.DualSqueezeExciteBlock" title="ctlearn.core.DualSqueezeExciteBlock"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DualSqueezeExciteBlock</span></code></a>(in_channels[, ratio])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="../../api/ctlearn.core.DualSqueezeExciteBlock.html#ctlearn.core.DualSqueezeExciteBlock" title="ctlearn.core.DualSqueezeExciteBlock"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DualSqueezeExciteBlock</span></code></a>(in_channels[, ratio])</p></td>
 <td><p>A channel &amp; spatial (dual) squeeze-excite block in PyTorch.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../../api/ctlearn.core.ChannelSqueezeExciteBlock.html#ctlearn.core.ChannelSqueezeExciteBlock" title="ctlearn.core.ChannelSqueezeExciteBlock"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ChannelSqueezeExciteBlock</span></code></a>(in_channels[, ratio])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="../../api/ctlearn.core.ChannelSqueezeExciteBlock.html#ctlearn.core.ChannelSqueezeExciteBlock" title="ctlearn.core.ChannelSqueezeExciteBlock"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ChannelSqueezeExciteBlock</span></code></a>(in_channels[, ratio])</p></td>
 <td><p>A channel-wise squeeze-excite (cSE) block in PyTorch.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../../api/ctlearn.core.SpatialSqueezeExciteBlock.html#ctlearn.core.SpatialSqueezeExciteBlock" title="ctlearn.core.SpatialSqueezeExciteBlock"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SpatialSqueezeExciteBlock</span></code></a>(in_channels)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="../../api/ctlearn.core.SpatialSqueezeExciteBlock.html#ctlearn.core.SpatialSqueezeExciteBlock" title="ctlearn.core.SpatialSqueezeExciteBlock"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SpatialSqueezeExciteBlock</span></code></a>(in_channels)</p></td>
 <td><p>A spatial squeeze-excite (sSE) block in PyTorch.</p></td>
-</tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../../api/ctlearn.core.PyTorchDataset.html#ctlearn.core.PyTorchDataset" title="ctlearn.core.PyTorchDataset"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PyTorchDataset</span></code></a>(DLDataReader, indices, tasks)</p></td>
-<td><p>Generates items/batches for PyTorch application based on DLDataReader.</p></td>
 </tr>
 </tbody>
 </table>
@@ -744,36 +752,6 @@
 </div>
 </section>
 </section>
-<section id="module-ctlearn.core.keras.sequence">
-<span id="ctlearn-core-keras-sequence-module"></span><h3>ctlearn.core.keras.sequence Module<a class="headerlink" href="#module-ctlearn.core.keras.sequence" title="Link to this heading">#</a></h3>
-<p>Keras sequence for data loading.</p>
-<section id="id8">
-<h4>Classes<a class="headerlink" href="#id8" title="Link to this heading">#</a></h4>
-<div class="pst-scrollable-table-container"><table class="autosummary longtable table">
-<tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="../../api/ctlearn.core.keras.sequence.KerasSequence.html#ctlearn.core.keras.sequence.KerasSequence" title="ctlearn.core.keras.sequence.KerasSequence"><code class="xref py py-obj docutils literal notranslate"><span class="pre">KerasSequence</span></code></a>(DLDataReader, indices, tasks)</p></td>
-<td><p>Generates batches for Keras application.</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-</section>
-</section>
-<section id="module-ctlearn.core.pytorch.dataset">
-<span id="ctlearn-core-pytorch-dataset-module"></span><h3>ctlearn.core.pytorch.dataset Module<a class="headerlink" href="#module-ctlearn.core.pytorch.dataset" title="Link to this heading">#</a></h3>
-<p>PyTorch dataset for data loading.</p>
-<section id="id9">
-<h4>Classes<a class="headerlink" href="#id9" title="Link to this heading">#</a></h4>
-<div class="pst-scrollable-table-container"><table class="autosummary longtable table">
-<tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="../../api/ctlearn.core.pytorch.dataset.PyTorchDataset.html#ctlearn.core.pytorch.dataset.PyTorchDataset" title="ctlearn.core.pytorch.dataset.PyTorchDataset"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PyTorchDataset</span></code></a>(DLDataReader, indices, tasks)</p></td>
-<td><p>Generates items/batches for PyTorch application based on DLDataReader.</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-</section>
-</section>
 </section>
 </section>
 
@@ -852,14 +830,6 @@
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id7">Classes</a></li>
 </ul>
 </li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#module-ctlearn.core.keras.sequence">ctlearn.core.keras.sequence Module</a><ul class="nav section-nav flex-column">
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id8">Classes</a></li>
-</ul>
-</li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#module-ctlearn.core.pytorch.dataset">ctlearn.core.pytorch.dataset Module</a><ul class="nav section-nav flex-column">
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id9">Classes</a></li>
-</ul>
-</li>
 </ul>
 </li>
 </ul>
@@ -899,7 +869,7 @@
 
   <p class="copyright">
     
-      © Copyright CTLearn devs.  Last updated 01 Dec 2026 11:08.
+      © Copyright CTLearn devs.  Last updated 02 Dec 2026 10:47.
       <br/>
     
   </p>

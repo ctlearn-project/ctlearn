@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Supplementary scripts &#8212; ctlearn 0.11.2.dev8+ga8d8a3042 documentation</title>
+    <title>Supplementary scripts &#8212; ctlearn 0.11.2.dev46+g694f819b5 documentation</title>
   
   
   
@@ -45,7 +45,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=bdd77e88"></script>
+    <script src="../_static/documentation_options.js?v=bc118dba"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -67,7 +67,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.11.2.dev8+ga8d8a3042" />
+  <meta name="docsearch:version" content="0.11.2.dev46+g694f819b5" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -144,8 +144,8 @@
     
     
     
-    <img src="../_static/ctlearn_logo_transparent.png" class="logo__image only-dark" alt="ctlearn 0.11.2.dev8+ga8d8a3042 documentation - Home"/>
-    <img src="../_static/ctlearn_logo_transparent.png" class="logo__image only-light pst-js-only" alt="ctlearn 0.11.2.dev8+ga8d8a3042 documentation - Home"/>
+    <img src="../_static/ctlearn_logo_transparent.png" class="logo__image only-dark" alt="ctlearn 0.11.2.dev46+g694f819b5 documentation - Home"/>
+    <img src="../_static/ctlearn_logo_transparent.png" class="logo__image only-light pst-js-only" alt="ctlearn 0.11.2.dev46+g694f819b5 documentation - Home"/>
   
   
 </a></div>
@@ -190,6 +190,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../developer-guide/index.html">
     Developer Guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../workflows/index.html">
+    CWL Workflows
   </a>
 </li>
 
@@ -345,6 +352,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../developer-guide/index.html">
     Developer Guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../workflows/index.html">
+    CWL Workflows
   </a>
 </li>
 
@@ -540,6 +554,31 @@
 <p>The <code class="docutils literal notranslate"><span class="pre">scripts/</span></code> directory contains utilities for modifying existing ctapipe HDF5
 files:</p>
 <dl>
+<dt><code class="docutils literal notranslate"><span class="pre">select_subarray_events.py</span></code></dt><dd><p>Select subarray-level DL2 predictions for events reconstructed with
+different telescope combinations. For each reconstruction task and event
+<code class="docutils literal notranslate"><span class="pre">(obs_id,</span> <span class="pre">event_id)</span></code> pair, the script selects a valid prediction with
+the most telescopes; if none is valid, it retains an invalid prediction.
+It writes the selected tables to a new HDF5 file, using the input with
+the largest subarray as the base.</p>
+<p>Provide files as positional arguments or select them from a directory.
+There must be exactly one input with the largest telescope count, and
+telescope combinations must be unique. Input files must contain the
+configured subarray prediction tables. The script checks that the output
+has the same number of rows as the largest-subarray input for each task.</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="go">python scripts/select_subarray_events.py --input-dir predictions --pattern '*.dl2.h5' --output selected.dl2.h5</span>
+</pre></div>
+</div>
+<p>By default, the script selects <code class="docutils literal notranslate"><span class="pre">particle_type</span></code>, <code class="docutils literal notranslate"><span class="pre">energy</span></code> and
+<code class="docutils literal notranslate"><span class="pre">geometry</span></code> using the <code class="docutils literal notranslate"><span class="pre">CTLearnClassifier</span></code>, <code class="docutils literal notranslate"><span class="pre">CTLearnRegressor</span></code> and
+<code class="docutils literal notranslate"><span class="pre">CTLearnSkyReconstructor</span></code> tables, respectively. Use <code class="docutils literal notranslate"><span class="pre">--reco-tasks</span></code>
+and the <code class="docutils literal notranslate"><span class="pre">SelectSubarrayEvents.table_names</span></code> configuration to change
+these. The default output is <code class="docutils literal notranslate"><span class="pre">output.dl2.h5</span></code>; use <code class="docutils literal notranslate"><span class="pre">--overwrite</span></code> to
+replace an existing output. R0 and R1 waveforms, DL1 images and true images
+are excluded by default; their corresponding flags enable them. Run
+<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">scripts/select_subarray_events.py</span> <span class="pre">--help-all</span></code> for all options.</p>
+<p>The script is also available for
+<a class="reference download internal" download="" href="../_downloads/fb63617a5fde0b4cbef17ba58abaf40c/select_subarray_events.py"><code class="xref download docutils literal notranslate"><span class="pre">download</span></code></a>.</p>
+</dd>
 <dt><code class="docutils literal notranslate"><span class="pre">append_subarray_table.py</span></code></dt><dd><p>Build subarray-level DL2 predictions from the telescope-level predictions in
 an input file. For each configured reconstruction task (classification,
 energy, and geometry by default), the script combines the telescope tables
@@ -550,6 +589,8 @@ under <code class="docutils literal notranslate"><span class="pre">/dl2/event/su
 <div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="go">python scripts/append_subarray_table.py --AppendSubarrayTable.input_url=predictions.dl2.h5</span>
 </pre></div>
 </div>
+<p>The script is also available for
+<a class="reference download internal" download="" href="../_downloads/d70fed85603f40ea86f43444b17cc659/append_subarray_table.py"><code class="xref download docutils literal notranslate"><span class="pre">download</span></code></a>.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">overwrite_metadata.py</span></code></dt><dd><p>Migrate an HDF5 file’s product metadata to the current CTAO data model.
 The script reads metadata through ctapipe’s migration-aware reader and
@@ -558,7 +599,8 @@ metadata attributes without intentionally changing metadata values.</p>
 <div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="go">python scripts/overwrite_metadata.py --file_path predictions.dl2.h5</span>
 </pre></div>
 </div>
-<p>This requires ctapipe 0.33.0 or newer.</p>
+<p>The script is also available for
+<a class="reference download internal" download="" href="../_downloads/87ff2b5325cf31ecc80f75b08494a6e6/overwrite_metadata.py"><code class="xref download docutils literal notranslate"><span class="pre">download</span></code></a>.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">overwrite_table.py</span></code></dt><dd><p>Replace one table in a ctapipe HDF5 file with the corresponding table from
 another file, leaving the rest of the destination file unchanged. Specify
@@ -566,6 +608,8 @@ the destination with <code class="docutils literal notranslate"><span class="pre
 <code class="docutils literal notranslate"><span class="pre">--overwrite_from</span></code>, and the HDF5 table path with <code class="docutils literal notranslate"><span class="pre">--table_path</span></code>. The
 default table path is
 <code class="docutils literal notranslate"><span class="pre">/dl2/event/telescope/geometry/CTLearn/tel_001</span></code>.</p>
+<p>The script is also available for
+<a class="reference download internal" download="" href="../_downloads/ac44d195d93d738e67e803c8f0cca05a/overwrite_table.py"><code class="xref download docutils literal notranslate"><span class="pre">download</span></code></a>.</p>
 </dd>
 </dl>
 </section>
@@ -643,7 +687,7 @@ default table path is
 
   <p class="copyright">
     
-      © Copyright CTLearn devs.  Last updated 01 Dec 2026 11:08.
+      © Copyright CTLearn devs.  Last updated 02 Dec 2026 10:47.
       <br/>
     
   </p>

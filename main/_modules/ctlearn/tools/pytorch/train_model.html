@@ -6,7 +6,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ctlearn.tools.pytorch.train_model &#8212; ctlearn 0.11.2.dev8+ga8d8a3042 documentation</title>
+    <title>ctlearn.tools.pytorch.train_model &#8212; ctlearn 0.11.2.dev46+g694f819b5 documentation</title>
   
   
   
@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../../../_static/documentation_options.js?v=bdd77e88"></script>
+    <script src="../../../../_static/documentation_options.js?v=bc118dba"></script>
     <script src="../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -64,7 +64,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.11.2.dev8+ga8d8a3042" />
+  <meta name="docsearch:version" content="0.11.2.dev46+g694f819b5" />
   
     
     <script src="../../../../_static/searchtools.js"></script>
@@ -141,8 +141,8 @@
     
     
     
-    <img src="../../../../_static/ctlearn_logo_transparent.png" class="logo__image only-dark" alt="ctlearn 0.11.2.dev8+ga8d8a3042 documentation - Home"/>
-    <img src="../../../../_static/ctlearn_logo_transparent.png" class="logo__image only-light pst-js-only" alt="ctlearn 0.11.2.dev8+ga8d8a3042 documentation - Home"/>
+    <img src="../../../../_static/ctlearn_logo_transparent.png" class="logo__image only-dark" alt="ctlearn 0.11.2.dev46+g694f819b5 documentation - Home"/>
+    <img src="../../../../_static/ctlearn_logo_transparent.png" class="logo__image only-light pst-js-only" alt="ctlearn 0.11.2.dev46+g694f819b5 documentation - Home"/>
   
   
 </a></div>
@@ -187,6 +187,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../../../../developer-guide/index.html">
     Developer Guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../../../workflows/index.html">
+    CWL Workflows
   </a>
 </li>
 
@@ -340,6 +347,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../../../../developer-guide/index.html">
     Developer Guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../../../workflows/index.html">
+    CWL Workflows
   </a>
 </li>
 
@@ -503,7 +517,8 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">torch.nn</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">nn</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">torchmetrics</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ctapipe.core.tool</span><span class="w"> </span><span class="kn">import</span> <span class="n">ToolConfigurationError</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">ctapipe.core.traits</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bool</span><span class="p">,</span> <span class="n">Int</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ctapipe.core.traits</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bool</span><span class="p">,</span> <span class="n">Int</span><span class="p">,</span> <span class="n">Path</span><span class="p">,</span> <span class="n">classes_with_traits</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dl1_data_handler.io.reader.base</span><span class="w"> </span><span class="kn">import</span> <span class="n">DLDataReader</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">torch.utils.data</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">BatchSampler</span><span class="p">,</span>
     <span class="n">DataLoader</span><span class="p">,</span>
@@ -512,8 +527,9 @@
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">torch.utils.tensorboard</span><span class="w"> </span><span class="kn">import</span> <span class="n">SummaryWriter</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">ctlearn.core.pytorch.model</span>  <span class="c1"># noqa: F401  # Register model subclasses.</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ctlearn.core.model</span><span class="w"> </span><span class="kn">import</span> <span class="n">CTLearnModel</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">ctlearn.core.pytorch.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">PyTorchDataset</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ctlearn.io.pytorch.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">PyTorchDataset</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ctlearn.tools.train_model</span><span class="w"> </span><span class="kn">import</span> <span class="n">TrainCTLearnModel</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ctlearn.tools.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">model_conv_backend</span><span class="p">,</span> <span class="n">validate_conv_backend</span>
 
@@ -536,6 +552,7 @@
 
     <span class="n">name</span> <span class="o">=</span> <span class="s2">"ctlearn-train-pytorch-model"</span>
     <span class="n">description</span> <span class="o">=</span> <span class="vm">__doc__</span>
+    <span class="n">classes</span> <span class="o">=</span> <span class="n">classes_with_traits</span><span class="p">(</span><span class="n">CTLearnModel</span><span class="p">)</span> <span class="o">+</span> <span class="n">classes_with_traits</span><span class="p">(</span><span class="n">DLDataReader</span><span class="p">)</span>
 
     <span class="n">examples</span> <span class="o">=</span> <span class="s2">"""</span>
 <span class="s2">    To train a PyTorch-based CTLearn model for the classification of the primary particle type:</span>
@@ -546,6 +563,7 @@
 <span class="s2">        --background /path/to/your/protons_dl1_dir/ </span><span class="se">\</span>
 <span class="s2">        --pattern-background "proton_*_run1.dl1.h5" </span><span class="se">\</span>
 <span class="s2">        --pattern-background "proton_*_run10.dl1.h5" </span><span class="se">\</span>
+<span class="s2">        --model_path /path/to/your/ctlearn_type_model.pth </span><span class="se">\</span>
 <span class="s2">        --output /path/to/your/type/ </span><span class="se">\</span>
 <span class="s2">        --reco type </span><span class="se">\</span>
 
@@ -555,6 +573,7 @@
 <span class="s2">        --pattern-signal "gamma_*_run1.dl1.h5" </span><span class="se">\</span>
 <span class="s2">        --pattern-signal "gamma_*_run10.dl1.h5" </span><span class="se">\</span>
 <span class="s2">        --output /path/to/your/energy/ </span><span class="se">\</span>
+<span class="s2">        --model_path /path/to/your/ctlearn_energy_model.pth </span><span class="se">\</span>
 <span class="s2">        --reco energy </span><span class="se">\</span>
 
 <span class="s2">    To train a PyTorch-based CTLearn model for the regression of the primary particle</span>
@@ -564,6 +583,7 @@
 <span class="s2">        --pattern-signal "gamma_*_run1.dl1.h5" </span><span class="se">\</span>
 <span class="s2">        --pattern-signal "gamma_*_run10.dl1.h5" </span><span class="se">\</span>
 <span class="s2">        --output /path/to/your/direction/ </span><span class="se">\</span>
+<span class="s2">        --model_path /path/to/your/ctlearn_cameradirection_model.pth </span><span class="se">\</span>
 <span class="s2">        --reco cameradirection </span><span class="se">\</span>
 
 <span class="s2">    To train a PyTorch-based CTLearn model for the regression of the primary particle</span>
@@ -573,8 +593,18 @@
 <span class="s2">        --pattern-signal "gamma_*_run1.dl1.h5" </span><span class="se">\</span>
 <span class="s2">        --pattern-signal "gamma_*_run10.dl1.h5" </span><span class="se">\</span>
 <span class="s2">        --output /path/to/your/direction/ </span><span class="se">\</span>
+<span class="s2">        --model_path /path/to/your/ctlearn_skydirection_model.pth </span><span class="se">\</span>
 <span class="s2">        --reco skydirection </span><span class="se">\</span>
 <span class="s2">    """</span>
+
+    <span class="n">model_path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span>
+        <span class="n">default_value</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+        <span class="n">allow_none</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="n">exists</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+        <span class="n">directory_ok</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+        <span class="n">file_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="n">help</span><span class="o">=</span><span class="s2">"Model path to save the trained pytorch reconstructor model. Requires a .pth extension."</span><span class="p">,</span>
+    <span class="p">)</span><span class="o">.</span><span class="n">tag</span><span class="p">(</span><span class="n">config</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 
     <span class="n">num_workers</span> <span class="o">=</span> <span class="n">Int</span><span class="p">(</span>
         <span class="n">default_value</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
@@ -588,6 +618,11 @@
         <span class="n">help</span><span class="o">=</span><span class="s2">"Set whether to keep data loader worker processes alive between epochs."</span><span class="p">,</span>
     <span class="p">)</span><span class="o">.</span><span class="n">tag</span><span class="p">(</span><span class="n">config</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 
+    <span class="n">aliases</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="o">**</span><span class="n">TrainCTLearnModel</span><span class="o">.</span><span class="n">aliases</span><span class="p">,</span>
+        <span class="s2">"model-path"</span><span class="p">:</span> <span class="s2">"TrainCTLearnPyTorchModel.model_path"</span><span class="p">,</span>
+    <span class="p">}</span>
+
 <div class="viewcode-block" id="TrainCTLearnPyTorchModel.setup_framework">
 <a class="viewcode-back" href="../../../../api/ctlearn.tools.pytorch.train_model.TrainCTLearnPyTorchModel.html#ctlearn.tools.TrainCTLearnPyTorchModel.setup_framework">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">setup_framework</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
@@ -597,6 +632,15 @@
 <span class="sd">        This method ensures that the hardware accelerators (like GPUs) are properly allocated</span>
 <span class="sd">        and configures things like precision mixed-training and multi-processing workers.</span>
 <span class="sd">        """</span>
+        <span class="c1"># Set the model path if not provided</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">model_path</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">model_path</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">output_dir</span><span class="p">,</span> <span class="s2">"ctlearn_model.pth"</span><span class="p">)</span>
+        <span class="c1"># Ensure it has the correct .pth extension</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">model_path</span><span class="o">.</span><span class="n">suffix</span> <span class="o">!=</span> <span class="s2">".pth"</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">ToolConfigurationError</span><span class="p">(</span>
+                <span class="s2">"The model path must have a .pth extension for PyTorch models."</span>
+            <span class="p">)</span>
+
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">persistent_workers</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">num_workers</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">ToolConfigurationError</span><span class="p">(</span>
                 <span class="s2">"Cannot set persistent_workers=True when num_workers=0. "</span>
@@ -1280,7 +1324,7 @@
 
   <p class="copyright">
     
-      © Copyright CTLearn devs.  Last updated 01 Dec 2026 11:08.
+      © Copyright CTLearn devs.  Last updated 02 Dec 2026 10:47.
       <br/>
     
   </p>

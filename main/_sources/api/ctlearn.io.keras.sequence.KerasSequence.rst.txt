@@ -1,7 +1,7 @@
 KerasSequence
 =============
 
-.. currentmodule:: ctlearn.core
+.. currentmodule:: ctlearn.io.keras.sequence
 
 .. autoclass:: KerasSequence
    :show-inheritance:

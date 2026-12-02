@@ -6,7 +6,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ctlearn.tools.predict_model &#8212; ctlearn 0.11.2.dev8+ga8d8a3042 documentation</title>
+    <title>ctlearn.tools.predict_model &#8212; ctlearn 0.11.2.dev46+g694f819b5 documentation</title>
   
   
   
@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../../_static/documentation_options.js?v=bdd77e88"></script>
+    <script src="../../../_static/documentation_options.js?v=bc118dba"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -64,7 +64,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.11.2.dev8+ga8d8a3042" />
+  <meta name="docsearch:version" content="0.11.2.dev46+g694f819b5" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -141,8 +141,8 @@
     
     
     
-    <img src="../../../_static/ctlearn_logo_transparent.png" class="logo__image only-dark" alt="ctlearn 0.11.2.dev8+ga8d8a3042 documentation - Home"/>
-    <img src="../../../_static/ctlearn_logo_transparent.png" class="logo__image only-light pst-js-only" alt="ctlearn 0.11.2.dev8+ga8d8a3042 documentation - Home"/>
+    <img src="../../../_static/ctlearn_logo_transparent.png" class="logo__image only-dark" alt="ctlearn 0.11.2.dev46+g694f819b5 documentation - Home"/>
+    <img src="../../../_static/ctlearn_logo_transparent.png" class="logo__image only-light pst-js-only" alt="ctlearn 0.11.2.dev46+g694f819b5 documentation - Home"/>
   
   
 </a></div>
@@ -187,6 +187,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../../../developer-guide/index.html">
     Developer Guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../../workflows/index.html">
+    CWL Workflows
   </a>
 </li>
 
@@ -340,6 +347,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../../../developer-guide/index.html">
     Developer Guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../../workflows/index.html">
+    CWL Workflows
   </a>
 </li>
 
@@ -500,7 +514,6 @@
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">atexit</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">uuid</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">tables</span>
@@ -513,6 +526,7 @@
     <span class="n">vstack</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">astropy.time</span><span class="w"> </span><span class="kn">import</span> <span class="n">Time</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ctao_datamodel.models.dataproducts</span><span class="w"> </span><span class="kn">import</span> <span class="n">Software</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ctapipe.coordinates</span><span class="w"> </span><span class="kn">import</span> <span class="n">CameraFrame</span><span class="p">,</span> <span class="n">NominalFrame</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ctapipe.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">Tool</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ctapipe.core.tool</span><span class="w"> </span><span class="kn">import</span> <span class="n">ToolConfigurationError</span>
@@ -529,7 +543,9 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">ctapipe.io</span><span class="w"> </span><span class="kn">import</span> <span class="n">HDF5Merger</span><span class="p">,</span> <span class="n">read_table</span><span class="p">,</span> <span class="n">write_table</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ctapipe.io.datalevels</span><span class="w"> </span><span class="kn">import</span> <span class="n">DataLevel</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ctapipe.io.hdf5dataformat</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">DL0_SUBARRAY_TRIGGER_TABLE</span><span class="p">,</span>
     <span class="n">DL0_TEL_POINTING_GROUP</span><span class="p">,</span>
+    <span class="n">DL0_TEL_TRIGGER_TABLE</span><span class="p">,</span>
     <span class="n">DL1_SUBARRAY_POINTING_GROUP</span><span class="p">,</span>
     <span class="n">DL1_SUBARRAY_TRIGGER_TABLE</span><span class="p">,</span>
     <span class="n">DL1_TEL_CALIBRATION_GROUP</span><span class="p">,</span>
@@ -550,27 +566,13 @@
     <span class="n">SIMULATION_PARAMETERS_GROUP</span><span class="p">,</span>
     <span class="n">SIMULATION_SHOWER_TABLE</span><span class="p">,</span>
 <span class="p">)</span>
-
-<span class="c1"># TODO: Bump minimum ctapipe version to v0.33.0. Clean up imports!</span>
-<span class="k">try</span><span class="p">:</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">ctapipe.io.hdf5dataformat</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-        <span class="n">DL0_SUBARRAY_TRIGGER_TABLE</span><span class="p">,</span>
-        <span class="n">DL0_TEL_TRIGGER_TABLE</span><span class="p">,</span>
-    <span class="p">)</span>
-<span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
-    <span class="n">DL0_SUBARRAY_TRIGGER_TABLE</span> <span class="o">=</span> <span class="s2">"/dl0/event/subarray/trigger"</span>
-    <span class="n">DL0_TEL_TRIGGER_TABLE</span> <span class="o">=</span> <span class="s2">"/dl0/event/telescope/trigger"</span>
-<span class="k">try</span><span class="p">:</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">ctao_datamodel.models.dataproducts</span><span class="w"> </span><span class="kn">import</span> <span class="n">Software</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">ctapipe.io.metadata</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-        <span class="n">read_ctao_metadata</span><span class="p">,</span>
-        <span class="n">to_ctao_data_level</span><span class="p">,</span>
-        <span class="n">write_product_metadata_hdf5</span><span class="p">,</span>
-    <span class="p">)</span>
-<span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
-    <span class="n">read_ctao_metadata</span> <span class="o">=</span> <span class="kc">None</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ctapipe.io.metadata</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">read_ctao_metadata</span><span class="p">,</span>
+    <span class="n">to_ctao_data_level</span><span class="p">,</span>
+    <span class="n">write_product_metadata_hdf5</span><span class="p">,</span>
+<span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ctapipe.monitoring.interpolation</span><span class="w"> </span><span class="kn">import</span> <span class="n">PointingInterpolator</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">dl1_data_handler.reader</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dl1_data_handler.io.reader.base</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">LST_EPOCH</span><span class="p">,</span>
     <span class="n">DLDataReader</span><span class="p">,</span>
     <span class="n">ProcessType</span><span class="p">,</span>
@@ -625,8 +627,8 @@
 <span class="sd">    This class handles the prediction of the gammaness, energy and arrival direction from pixel-wise image</span>
 <span class="sd">    or waveform data. It also supports the extraction of the feature vectors from the backbone submodel to</span>
 <span class="sd">    store them in the output file. The input data is loaded from the input url using the</span>
-<span class="sd">    ``~dl1_data_handler.reader.DLDataReader`` and ``~ctlearn.core.keras.sequence.KerasSequence`` or</span>
-<span class="sd">    ``~ctlearn.core.pytorch.dataset.PyTorchDataset``.</span>
+<span class="sd">    ``~dl1_data_handler.io.reader.base.DLDataReader`` and ``~ctlearn.io.keras.sequence.KerasSequence`` or</span>
+<span class="sd">    ``~ctlearn.io.pytorch.dataset.PyTorchDataset``.</span>
 <span class="sd">    The prediction is performed using the CTLearn models. The data is stored in the output file</span>
 <span class="sd">    following the ctapipe DL2 data format. By default, waveforms and images are not copied to the DL2 output file</span>
 <span class="sd">    unless explicitly enabled in the configuration. The ``start`` method is implemented in the subclasses to</span>
@@ -668,7 +670,7 @@
 <span class="sd">        Verbosity mode of Keras during the prediction.</span>
 <span class="sd">    strategy : tf.distribute.Strategy</span>
 <span class="sd">        MirroredStrategy to distribute the prediction.</span>
-<span class="sd">    data_loader : ctlearn.core.keras.sequence.KerasSequence</span>
+<span class="sd">    data_loader : ctlearn.io.keras.sequence.KerasSequence</span>
 <span class="sd">        KerasSequence object to load the data.</span>
 <span class="sd">    indices : list of int</span>
 <span class="sd">        List of indices for the data loaders.</span>
@@ -1008,12 +1010,8 @@
 <span class="sd">        This method writes provenance data (such as configuration and execution context)</span>
 <span class="sd">        to the output file, finalizes tables, and ensures all file handlers are safely closed.</span>
 <span class="sd">        """</span>
-        <span class="c1"># TODO: Bump minimum ctapipe version to v0.33.0. Clean up here!</span>
         <span class="c1"># Overwrite CTAO reference metadata to the output file</span>
-        <span class="k">if</span> <span class="n">read_ctao_metadata</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_overwrite_meta</span><span class="p">()</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_overwrite_meta_oldctapipe</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_overwrite_meta</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">log</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s2">"Tool is shutting down"</span><span class="p">)</span></div>
 
 
@@ -1042,33 +1040,6 @@
                 <span class="n">h5file</span><span class="o">=</span><span class="n">h5_file</span><span class="p">,</span>
                 <span class="n">remove_legacy</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
             <span class="p">)</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">_overwrite_meta_oldctapipe</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Overwrite CTAO metadata in the output file when ctapipe &lt;= v0.32.0."""</span>
-        <span class="c1"># TODO: Bump minimum ctapipe version to v0.33.0. Remove this function!</span>
-        <span class="c1"># Note: Since we are using the merger in the setup to copy the data the created</span>
-        <span class="c1"># output file follows the old metadata since we have &lt;= v0.32.0 installed.</span>
-        <span class="k">with</span> <span class="n">warnings</span><span class="o">.</span><span class="n">catch_warnings</span><span class="p">():</span>
-            <span class="n">warnings</span><span class="o">.</span><span class="n">simplefilter</span><span class="p">(</span><span class="s2">"ignore"</span><span class="p">,</span> <span class="n">tables</span><span class="o">.</span><span class="n">NaturalNameWarning</span><span class="p">)</span>
-            <span class="k">with</span> <span class="n">tables</span><span class="o">.</span><span class="n">open_file</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">output_path</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="s2">"r+"</span><span class="p">)</span> <span class="k">as</span> <span class="n">h5_file</span><span class="p">:</span>
-                <span class="c1"># Update CTA Activity metadata</span>
-                <span class="n">h5_file</span><span class="o">.</span><span class="n">root</span><span class="o">.</span><span class="n">_v_attrs</span><span class="p">[</span><span class="s2">"CTA ACTIVITY NAME"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">name</span>
-                <span class="n">h5_file</span><span class="o">.</span><span class="n">root</span><span class="o">.</span><span class="n">_v_attrs</span><span class="p">[</span><span class="s2">"CTA ACTIVITY ID"</span><span class="p">]</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">uuid</span><span class="o">.</span><span class="n">uuid4</span><span class="p">())</span>
-                <span class="n">h5_file</span><span class="o">.</span><span class="n">root</span><span class="o">.</span><span class="n">_v_attrs</span><span class="p">[</span><span class="s2">"CTA ACTIVITY SOFTWARE NAME"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"ctlearn"</span>
-                <span class="n">h5_file</span><span class="o">.</span><span class="n">root</span><span class="o">.</span><span class="n">_v_attrs</span><span class="p">[</span><span class="s2">"CTA ACTIVITY SOFTWARE VERSION"</span><span class="p">]</span> <span class="o">=</span> <span class="n">ctlearn_version</span>
-                <span class="n">h5_file</span><span class="o">.</span><span class="n">root</span><span class="o">.</span><span class="n">_v_attrs</span><span class="p">[</span><span class="s2">"CTA ACTIVITY START TIME"</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span>
-                    <span class="bp">self</span><span class="o">.</span><span class="n">activity_start_time</span><span class="o">.</span><span class="n">iso</span>
-                <span class="p">)</span>
-                <span class="n">h5_file</span><span class="o">.</span><span class="n">root</span><span class="o">.</span><span class="n">_v_attrs</span><span class="p">[</span><span class="s2">"CTA ACTIVITY STOP TIME"</span><span class="p">]</span> <span class="o">=</span> <span class="n">Time</span><span class="o">.</span><span class="n">now</span><span class="p">()</span><span class="o">.</span><span class="n">iso</span>
-                <span class="c1"># Update CTA Product metadata</span>
-                <span class="n">h5_file</span><span class="o">.</span><span class="n">root</span><span class="o">.</span><span class="n">_v_attrs</span><span class="p">[</span><span class="s2">"CTA PRODUCT DATA LEVELS"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">","</span><span class="o">.</span><span class="n">join</span><span class="p">(</span>
-                    <span class="n">level</span><span class="o">.</span><span class="n">name</span> <span class="k">for</span> <span class="n">level</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_data_levels</span><span class="p">(</span><span class="n">h5_file</span><span class="p">)</span>
-                <span class="p">)</span>
-                <span class="n">h5_file</span><span class="o">.</span><span class="n">root</span><span class="o">.</span><span class="n">_v_attrs</span><span class="p">[</span><span class="s2">"CTA PRODUCT CREATION TIME"</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span>
-                    <span class="bp">self</span><span class="o">.</span><span class="n">activity_start_time</span><span class="o">.</span><span class="n">iso</span>
-                <span class="p">)</span>
-                <span class="n">h5_file</span><span class="o">.</span><span class="n">root</span><span class="o">.</span><span class="n">_v_attrs</span><span class="p">[</span><span class="s2">"CTA PRODUCT ID"</span><span class="p">]</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">uuid</span><span class="o">.</span><span class="n">uuid4</span><span class="p">())</span>
-                <span class="n">h5_file</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_get_data_levels</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">h5file</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">DataLevel</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""Get the data levels present in the HDF5 file."""</span>
@@ -1311,7 +1282,7 @@
 <span class="sd">        """</span>
         <span class="kn">import</span><span class="w"> </span><span class="nn">keras</span>
 
-        <span class="kn">from</span><span class="w"> </span><span class="nn">ctlearn.core.keras.sequence</span><span class="w"> </span><span class="kn">import</span> <span class="n">KerasSequence</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">ctlearn.io.keras.sequence</span><span class="w"> </span><span class="kn">import</span> <span class="n">KerasSequence</span>
 
         <span class="c1"># Create a new KerasSequence for each task</span>
         <span class="c1"># It turned out to be more robust to initialize the KerasSequence separately.</span>
@@ -1447,7 +1418,7 @@
         <span class="kn">import</span><span class="w"> </span><span class="nn">torch.nn</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">nn</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">torch.utils.data</span><span class="w"> </span><span class="kn">import</span> <span class="n">BatchSampler</span><span class="p">,</span> <span class="n">DataLoader</span><span class="p">,</span> <span class="n">SequentialSampler</span>
 
-        <span class="kn">from</span><span class="w"> </span><span class="nn">ctlearn.core.pytorch.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">PyTorchDataset</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">ctlearn.io.pytorch.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">PyTorchDataset</span>
 
         <span class="n">model</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">model_path</span><span class="p">,</span> <span class="n">map_location</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">device</span><span class="p">,</span> <span class="n">weights_only</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
 
@@ -2061,7 +2032,7 @@
 
   <p class="copyright">
     
-      © Copyright CTLearn devs.  Last updated 01 Dec 2026 11:08.
+      © Copyright CTLearn devs.  Last updated 02 Dec 2026 10:47.
       <br/>
     
   </p>
