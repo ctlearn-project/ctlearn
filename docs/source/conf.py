@@ -354,5 +354,27 @@ def add_tutorial_configs_to_zips(app):
             updated.replace(archive)
 
 
+def create_cwl_examples_zip(app):
+    """Package CWL workflows, job examples and configurations for download."""
+    examples = Path(app.srcdir) / "workflows" / "examples"
+    workflows = Path(__file__).resolve().parents[2] / "src" / "ctlearn" / "workflows"
+    archive = examples.parent / "ctlearn-cwl-workflow-examples.zip"
+    filenames = (
+        "process-and-merge.yaml",
+        "train.yaml",
+        "predict.yaml",
+        "train-and-predict.yaml",
+        "settings/processing.json",
+        "settings/training.json",
+        "settings/prediction.json",
+    )
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as output:
+        for filename in filenames:
+            output.write(examples / filename, filename)
+        for path in sorted(workflows.glob("*.cwl")):
+            output.write(path, f"workflows/{path.name}")
+
+
 def setup(app):
     app.connect("builder-inited", add_tutorial_configs_to_zips, priority=600)
+    app.connect("builder-inited", create_cwl_examples_zip)

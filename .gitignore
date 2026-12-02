@@ -35,6 +35,7 @@ docs/build/
 docs/source/api/
 docs/source/auto_tutorials/
 docs/source/user-guide/auto_tutorials/
+docs/source/workflows/ctlearn-cwl-workflow-examples.zip
 docs/source/sg_execution_times.rst
 build/
 # Default pytorch output

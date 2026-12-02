@@ -1,0 +1,9 @@
+dl0_files:
+  - class: File
+    path: test-data/signal.simtel.gz
+prefix: signal
+processing_config:
+  class: File
+  path: settings/processing.json
+waveform_flag: false
+max_files_per_merge: 1
