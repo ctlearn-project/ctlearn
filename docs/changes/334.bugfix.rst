@@ -1,1 +1,0 @@
-Fixed stereo signal and background events with the same ``obs_id`` and ``event_id`` being merged into one example. The stereo batches are now grouped by ``file_index`` in addition to ``obs_id`` and ``event_id`` in both the Keras and the PyTorch data loaders.

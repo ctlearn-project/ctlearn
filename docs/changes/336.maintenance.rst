@@ -1,1 +1,0 @@
-Moved the data loading classes ``KerasSequence`` and ``PyTorchDataset`` from ``ctlearn.core`` into the new ``ctlearn.io`` module.

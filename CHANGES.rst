@@ -1,3 +1,47 @@
+ctlearn v0.12.0 (2026-12-02)
+============================
+
+
+API Changes
+-----------
+
+- Moved the data loading classes ``KerasSequence`` and ``PyTorchDataset`` from ``ctlearn.core`` into the new ``ctlearn.io`` module. [`#336 <https://github.com/ctlearn-project/ctlearn/pull/336>`__]
+
+
+Bug Fixes
+---------
+
+- Fixed Keras prediction layer to correctly handle last batch predictions and prevent spurious 0.0 values. Additionally fixed table row misalignment when combining prediction tables. [`#333 <https://github.com/ctlearn-project/ctlearn/pull/333>`__]
+
+- Fixed stereo signal and background events with the same ``obs_id`` and ``event_id`` being merged into one example. The stereo batches are now grouped by ``file_index`` in addition to ``obs_id`` and ``event_id`` in both the Keras and the PyTorch data loaders. [`#334 <https://github.com/ctlearn-project/ctlearn/pull/334>`__]
+
+
+Data Model Changes
+------------------
+
+
+New Features
+------------
+
+- Added Common Workflow Language (CWL) definitions to CTLearn, packaged in ``ctlearn.workflows`` and documented in the new "CWL Workflows" section. They include command-line tool wrappers for training Keras and PyTorch models for all reconstruction tasks, mono and stereo prediction, ``ctapipe-process`` and ``ctapipe-merge``. They also include workflows for processing DL0 to DL2, for processing, merging and training (with optional chunked merging of the training files), and for processing, merging, training and predicting. Monoscopic R1 waveform data is supported via the ``waveform_flag`` option. [`#328 <https://github.com/ctlearn-project/ctlearn/pull/328>`__]
+
+- Added ``select_subarray_events.py`` to select subarray-level DL2 predictions
+  across telescope combinations, preferring valid predictions with the most
+  telescopes for each event. Documented the script and added download links for
+  the supplementary scripts. [`#337 <https://github.com/ctlearn-project/ctlearn/pull/337>`__]
+
+
+Maintenance
+-----------
+
+- Bumped dependencies to ``dl1dh v0.15.0`` and ``ctapipe v0.33.0``. [`#335 <https://github.com/ctlearn-project/ctlearn/pull/335>`__]
+
+
+Refactoring and Optimization
+----------------------------
+
+- Reduced the CPU usage of the PyTorch stereo data loading: the ``DataLoader`` now requests whole batches from the ``DLDataReader`` instead of single events, and the batch tensors are created with ``torch.from_numpy`` to avoid a multi-threaded copy that occupied all CPU cores. [`#334 <https://github.com/ctlearn-project/ctlearn/pull/334>`__]
+
 ctlearn v0.11.1 (2026-11-20)
 ============================
 

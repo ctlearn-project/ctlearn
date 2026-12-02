@@ -1,1 +1,0 @@
-Reduced the CPU usage of the PyTorch stereo data loading: the ``DataLoader`` now requests whole batches from the ``DLDataReader`` instead of single events, and the batch tensors are created with ``torch.from_numpy`` to avoid a multi-threaded copy that occupied all CPU cores.

@@ -1,4 +1,0 @@
-Added ``select_subarray_events.py`` to select subarray-level DL2 predictions
-across telescope combinations, preferring valid predictions with the most
-telescopes for each event. Documented the script and added download links for
-the supplementary scripts.
