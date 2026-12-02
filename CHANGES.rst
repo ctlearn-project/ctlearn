@@ -5,6 +5,8 @@ ctlearn v0.12.0 (2026-12-02)
 API Changes
 -----------
 
+- Added the ``ctlearn.workflows`` package, providing CWL workflows and command-line tool definitions as package resources for integration into higher-level pipelines. [`#328 <https://github.com/ctlearn-project/ctlearn/pull/328>`__]
+
 - Moved the data loading classes ``KerasSequence`` and ``PyTorchDataset`` from ``ctlearn.core`` into the new ``ctlearn.io`` module. [`#336 <https://github.com/ctlearn-project/ctlearn/pull/336>`__]
 
 
