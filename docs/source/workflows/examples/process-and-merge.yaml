@@ -1,6 +1,6 @@
 dl0_files:
   - class: File
-    path: test-data/signal.simtel.gz
+    path: test-data/signal-train.simtel.gz
 prefix: signal
 processing_config:
   class: File

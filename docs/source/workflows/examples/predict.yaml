@@ -1,6 +1,6 @@
 dl0:
   class: File
-  path: test-data/signal.simtel.gz
+  path: test-data/testing.simtel.gz
 processing_config:
   class: File
   path: settings/processing.json
