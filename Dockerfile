@@ -11,7 +11,7 @@ RUN pip install --no-cache-dir build
 # Copy source code needed for the build
 WORKDIR /repo
 COPY ./pyproject.toml MANIFEST.in ./
-COPY ./ctlearn ./ctlearn/
+COPY ./src ./src/
 # If .git is truly needed for versioning by setuptools_scm, copy it. Otherwise, omit.
 COPY ./.git ./.git/
 

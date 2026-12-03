@@ -64,6 +64,13 @@ inputs:
     inputBinding:
       prefix: --output
 
+  overwrite:
+    type: boolean
+    default: false
+    doc: Overwrite the output DL2 file if it already exists.
+    inputBinding:
+      prefix: --overwrite
+
   provenance_log_filename:
     type: string?
     default: ctlearn-predict-model.provenance.log

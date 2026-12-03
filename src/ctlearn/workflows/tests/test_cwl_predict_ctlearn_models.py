@@ -178,3 +178,49 @@ def test_cwl_predict_r1_mono(
         ):
             assert column in events.colnames
             assert np.isfinite(events[column][0])
+
+
+@pytest.mark.cwl_workflow
+def test_cwl_predict_dl1_overwrite_flag(
+    tmp_path, ctlearn_trained_dl1_mono_models, dl1_gamma_file
+):
+    """Ensure the optional overwrite boolean input is accepted by the prediction CWL."""
+    telescopes = [7, 13, 15, 16, 17, 19]
+    config = {
+        "PredictCTLearnModel": {
+            "batch_size": 2,
+            "stack_telescope_images": False,
+        },
+        "DLImageReader": {
+            "focal_length_choice": "EQUIVALENT",
+            "allowed_tels": telescopes,
+            "mode": "mono",
+            "image_mapper_type": "OversamplingMapper",
+        },
+        "HDF5Merger": {"dl1_images": False, "true_images": False},
+    }
+    config_file = tmp_path / "predict.json"
+    config_file.write_text(json.dumps(config), encoding="utf-8")
+    job = {
+        "mode": "mono",
+        "input_file": {"class": "File", "path": str(dl1_gamma_file)},
+        "config_files": [{"class": "File", "path": str(config_file)}],
+        "output_filename": "prediction_overwrite.dl2.h5",
+        "overwrite": True,
+        "energy_model": {
+            "class": "File",
+            "path": str(ctlearn_trained_dl1_mono_models["PyTorch_MST_energy"]),
+        },
+    }
+    outdir, outputs = run_cwl_workflow(tmp_path, PREDICTION_WORKFLOW, job)
+    output_file = outdir / "prediction_overwrite.dl2.h5"
+    assert outputs["dl2_file"]["basename"] == "prediction_overwrite.dl2.h5"
+    assert output_file.is_file()
+    provenance = json.loads(
+        (outdir / "ctlearn-predict-model.provenance.log").read_text(encoding="utf-8")
+    )
+    assert any(
+        "--overwrite" in entry.get("arguments", [])
+        or "--overwrite" in json.dumps(entry)
+        for entry in provenance
+    )
