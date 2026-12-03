@@ -114,7 +114,9 @@ def _normalize_image_shape(
         )
 
     if height <= 0 or width <= 0:
-        raise ValueError(f"image_shape dimensions must be positive, got {(height, width)}.")
+        raise ValueError(
+            f"image_shape dimensions must be positive, got {(height, width)}."
+        )
     if height * width != n_out:
         raise ValueError(
             f"image_shape={(height, width)} implies {height * width} output pixels, "
@@ -437,9 +439,7 @@ class ImageMapperModule(nn.Module):
                         (batch_size, self.n_channels, self.height, self.width)
                     )
                 else:
-                    out = x.new_zeros(
-                        (batch_size, n_channels, self.height, self.width)
-                    )
+                    out = x.new_zeros((batch_size, n_channels, self.height, self.width))
             else:
                 gathered = torch.index_select(x, 2, self.indices)
                 if self.k_max == 1:

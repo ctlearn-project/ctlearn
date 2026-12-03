@@ -1052,7 +1052,10 @@ class PredictCTLearnModel(Tool):
             and engine.n_channels is not None
         ):
             reader_channels = getattr(self.dl1dh_reader, "channels", None)
-            if reader_channels is not None and len(reader_channels) != engine.n_channels:
+            if (
+                reader_channels is not None
+                and len(reader_channels) != engine.n_channels
+            ):
                 raise ToolConfigurationError(
                     f"Model expects {engine.n_channels} input channels, "
                     f"but DLDataReader has {len(reader_channels)}."
@@ -1078,7 +1081,10 @@ class PredictCTLearnModel(Tool):
             try:
                 for cam, mapper in self.dl1dh_reader.image_mappers.items():
                     mapper.map_image = lambda raw: raw
-                    if engine.n_pixels is not None and mapper.n_pixels != engine.n_pixels:
+                    if (
+                        engine.n_pixels is not None
+                        and mapper.n_pixels != engine.n_pixels
+                    ):
                         raise ToolConfigurationError(
                             f"Model expects {engine.n_pixels} raw camera pixels, "
                             f"but '{cam}' mapper has {mapper.n_pixels}."
@@ -1101,9 +1107,7 @@ class PredictCTLearnModel(Tool):
                     batch_indices = self.indices[start : start + batch_step]
                     if self.dl1dh_reader.mode == "mono":
                         batch = self.dl1dh_reader.generate_mono_batch(batch_indices)
-                        raw_arr = np.asarray(
-                            batch["features"].data, dtype=np.float32
-                        )
+                        raw_arr = np.asarray(batch["features"].data, dtype=np.float32)
                     else:
                         batch = self.dl1dh_reader.generate_stereo_batch(batch_indices)
                         batch_grouped = batch.group_by(
@@ -1173,7 +1177,11 @@ class PredictCTLearnModel(Tool):
                     for t_name, f_arr in fvs_dict.items():
                         feature_vectors_dict.setdefault(t_name, []).append(f_arr)
 
-        if task_name and task_name not in predictions_dict and len(predictions_dict) == 1:
+        if (
+            task_name
+            and task_name not in predictions_dict
+            and len(predictions_dict) == 1
+        ):
             only_key = next(iter(predictions_dict))
             predictions_dict[task_name] = predictions_dict.pop(only_key)
 

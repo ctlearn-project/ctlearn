@@ -227,7 +227,9 @@ def test_predict_lst1_onnx_models_match_pytorch(
         assert onnx_tool.image_mapper is None
 
     with (
-        TableLoader(dl2_pt, pointing=True, focal_length_choice="EFFECTIVE") as loader_pt,
+        TableLoader(
+            dl2_pt, pointing=True, focal_length_choice="EFFECTIVE"
+        ) as loader_pt,
         TableLoader(
             dl2_onnx, pointing=True, focal_length_choice="EFFECTIVE"
         ) as loader_onnx,

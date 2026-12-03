@@ -1305,7 +1305,8 @@ def test_export_metadata_handles_sets_paths_enums_and_reader_validation(tmp_path
     saved_cfg = meta["ctlearn_config"]
     assert saved_cfg["DLDataReader"]["allowed_tels"] == [1, 2]
     validate_saved_reader_config(
-        saved_cfg, {"DLDataReader": {"allowed_tels": {1, 2}, "output_dir": tmp_path / "out"}}
+        saved_cfg,
+        {"DLDataReader": {"allowed_tels": {1, 2}, "output_dir": tmp_path / "out"}},
     )
     with pytest.raises(ValueError, match="Configuration mismatch"):
         validate_saved_reader_config(saved_cfg, {"DLDataReader": {"allowed_tels": {1}}})
