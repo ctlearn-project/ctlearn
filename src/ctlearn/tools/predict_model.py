@@ -8,6 +8,7 @@ __all__ = [
 
 import atexit
 import uuid
+from contextlib import nullcontext
 
 import numpy as np
 import tables
@@ -316,6 +317,13 @@ class PredictCTLearnModel(Tool):
         default_value=64,
         allow_none=False,
         help="Size of the batch to perform inference of the neural network.",
+    ).tag(config=True)
+
+    num_workers = Int(
+        default_value=0,
+        allow_none=False,
+        min=0,
+        help="Number of worker processes to use for PyTorch data loading.",
     ).tag(config=True)
 
     output_path = Path(
@@ -737,12 +745,207 @@ class PredictCTLearnModel(Tool):
 
         return unique(t, keys=list(keys), keep="first")
 
+    def _predict_models_single_pass(self, model_paths_by_task):
+        """Load active models and predict all requested tasks in one data pass.
+
+        Parameters
+        ----------
+        model_paths_by_task : dict of str -> pathlib.Path
+            Mapping from task key (e.g., ``'type'``, ``'energy'``,
+            ``'cameradirection'``, ``'skydirection'``) to model file path.
+
+        Returns
+        -------
+        dict of str -> tuple of (astropy.table.Table, np.ndarray or None)
+            Predictions table and optional feature vectors per task key.
+        """
+        if not model_paths_by_task:
+            return {}
+        if self.framework_type == FrameworkType.KERAS:
+            return self._predict_with_keras_models(model_paths_by_task)
+        if self.framework_type == FrameworkType.PYTORCH:
+            return self._predict_with_pytorch_models(model_paths_by_task)
+        raise ValueError(f"Unsupported framework type: {self.framework_type}")
+
     def _predict_with_model(self, model_path):
         """Select the framework to load and predict the data."""
-        if self.framework_type == FrameworkType.KERAS:
-            return self._predict_with_keras_model(model_path)
-        elif self.framework_type == FrameworkType.PYTORCH:
-            return self._predict_with_pytorch_model(model_path)
+        return self._predict_models_single_pass({"_single": model_path})["_single"]
+
+    def _predict_with_keras_models(self, model_paths_by_task):
+        """Load and predict one or more Keras models in a single dataset pass."""
+        import keras
+
+        from ctlearn.io.keras.sequence import KerasSequence
+
+        data_loader = KerasSequence(
+            self.dl1dh_reader,
+            self.indices,
+            tasks=[],
+            batch_size=self.batch_size * self.num_devices,
+            sort_by_intensity=self.sort_by_intensity,
+            stack_telescope_images=self.stack_telescope_images,
+        )
+        # KerasSequence truncates trailing incomplete batches; build a tail loader
+        # so every event receives a prediction.
+        data_loader_last_batch = None
+        if self.last_batch_size > 0:
+            last_batch_indices = self.indices[-self.last_batch_size :]
+            data_loader_last_batch = KerasSequence(
+                self.dl1dh_reader,
+                last_batch_indices,
+                tasks=[],
+                batch_size=self.last_batch_size,
+                sort_by_intensity=self.sort_by_intensity,
+                stack_telescope_images=self.stack_telescope_images,
+            )
+
+        def _raise_on_shape_mismatch(err):
+            if str(err).startswith("Input 0 of layer"):
+                raise ToolConfigurationError(
+                    "Model input shape does not match the prediction data. "
+                    "This is usually caused by selecting the wrong telescope_id. "
+                    "Please ensure the telescope configuration matches the one used "
+                    "for training."
+                ) from err
+            raise err
+
+        scope_ctx = (
+            self.strategy.scope()
+            if getattr(self, "strategy", None) is not None
+            else nullcontext()
+        )
+        with scope_ctx:
+            loaded_specs = {}
+            for req_task, model_path in model_paths_by_task.items():
+                model = keras.saving.load_model(model_path)
+                validate_conv_backend(
+                    self.dl1dh_reader.image_mappers, model_conv_backend(model)
+                )
+                prediction_colname = (
+                    "type"
+                    if isinstance(model.layers[-1], keras.layers.Softmax)
+                    else model.layers[-1].name
+                )
+                if self.dl1_features:
+                    backbone_model = model.get_layer(index=1)
+                    backbone_output_shape = keras.Input(model.layers[2].input.shape[1:])
+                    x = backbone_output_shape
+                    for layer in model.layers[2:]:
+                        x = layer(x)
+                    head = keras.Model(inputs=backbone_output_shape, outputs=x)
+                    loaded_specs[req_task] = (
+                        prediction_colname,
+                        backbone_model,
+                        head,
+                        model,
+                    )
+                else:
+                    loaded_specs[req_task] = (prediction_colname, None, None, model)
+
+            # Preserve distributed Keras predict() when running a single model across
+            # multiple replicas.
+            if len(loaded_specs) == 1 and self.num_devices > 1:
+                req_task, (prediction_colname, backbone_model, head, model) = next(
+                    iter(loaded_specs.items())
+                )
+                feature_vectors = None
+                predict_data = None
+                if self.dl1_features:
+                    if len(data_loader) > 0:
+                        try:
+                            feature_vectors = backbone_model.predict(data_loader)
+                        except ValueError as err:
+                            _raise_on_shape_mismatch(err)
+                        predict_data = Table(
+                            {prediction_colname: head.predict(feature_vectors)}
+                        )
+                    if data_loader_last_batch is not None:
+                        try:
+                            fvs_last = backbone_model.predict(data_loader_last_batch)
+                        except ValueError as err:
+                            _raise_on_shape_mismatch(err)
+                        last_tbl = Table({prediction_colname: head.predict(fvs_last)})
+                        if feature_vectors is None:
+                            feature_vectors = fvs_last
+                            predict_data = last_tbl
+                        else:
+                            feature_vectors = np.concatenate(
+                                (feature_vectors, fvs_last)
+                            )
+                            predict_data = vstack([predict_data, last_tbl])
+                else:
+                    if len(data_loader) > 0:
+                        try:
+                            raw_preds = model.predict(data_loader)
+                        except ValueError as err:
+                            _raise_on_shape_mismatch(err)
+                        predict_data = (
+                            Table({prediction_colname: raw_preds})
+                            if prediction_colname == "type"
+                            else Table(raw_preds)
+                        )
+                    if data_loader_last_batch is not None:
+                        try:
+                            raw_last = model.predict(data_loader_last_batch)
+                        except ValueError as err:
+                            _raise_on_shape_mismatch(err)
+                        last_tbl = (
+                            Table({prediction_colname: raw_last})
+                            if prediction_colname == "type"
+                            else Table(raw_last)
+                        )
+                        predict_data = (
+                            last_tbl
+                            if predict_data is None
+                            else vstack([predict_data, last_tbl])
+                        )
+                return {req_task: (predict_data, feature_vectors)}
+
+            preds_lists = {req_task: [] for req_task in loaded_specs}
+            fvs_lists = {req_task: [] for req_task in loaded_specs}
+
+            for loader in (data_loader, data_loader_last_batch):
+                if loader is None:
+                    continue
+                for batch_idx in range(len(loader)):
+                    x_batch, _ = loader[batch_idx]
+                    for req_task, (
+                        prediction_colname,
+                        backbone_model,
+                        head,
+                        model,
+                    ) in loaded_specs.items():
+                        if self.dl1_features:
+                            try:
+                                fvs = np.asarray(
+                                    backbone_model.predict_on_batch(x_batch)
+                                )
+                            except ValueError as err:
+                                _raise_on_shape_mismatch(err)
+                            preds = head.predict_on_batch(fvs)
+                            fvs_lists[req_task].append(fvs)
+                        else:
+                            try:
+                                preds = model.predict_on_batch(x_batch)
+                            except ValueError as err:
+                                _raise_on_shape_mismatch(err)
+                        if isinstance(preds, dict):
+                            preds = preds.get(
+                                prediction_colname, next(iter(preds.values()))
+                            )
+                        preds_lists[req_task].append(np.asarray(preds))
+
+        results = {}
+        for req_task, (prediction_colname, _, _, _) in loaded_specs.items():
+            all_preds = np.concatenate(preds_lists[req_task], axis=0)
+            predict_data = Table({prediction_colname: all_preds})
+            feature_vectors = (
+                np.concatenate(fvs_lists[req_task], axis=0)
+                if self.dl1_features and fvs_lists[req_task]
+                else None
+            )
+            results[req_task] = (predict_data, feature_vectors)
+        return results
 
     def _predict_with_keras_model(self, model_path):
         """
@@ -763,122 +966,130 @@ class PredictCTLearnModel(Tool):
         feature_vectors : np.ndarray
             Feature vectors extracted from the backbone model.
         """
-        import keras
+        return self._predict_with_keras_models({"_single": model_path})["_single"]
 
-        from ctlearn.io.keras.sequence import KerasSequence
+    def _predict_with_pytorch_models(self, model_paths_by_task):
+        """Load and predict one or more PyTorch models in a single dataset pass."""
+        import torch
+        from torch import nn
+        from torch.utils.data import BatchSampler, DataLoader, SequentialSampler
 
-        # Create a new KerasSequence for each task
-        # It turned out to be more robust to initialize the KerasSequence separately.
-        data_loader = KerasSequence(
+        from ctlearn.io.pytorch.dataset import PyTorchDataset
+
+        loaded_models = {}
+        for req_task, model_path in model_paths_by_task.items():
+            model = torch.load(model_path, map_location=self.device, weights_only=False)
+
+            if isinstance(model, dict) and "model" in model:
+                saved_config = model.get("ctlearn_config", {})
+                current_config = dict(self.config) if self.config else {}
+
+                if "DLDataReader" in saved_config and "DLDataReader" in current_config:
+                    for key, saved_val in saved_config["DLDataReader"].items():
+                        current_val = current_config["DLDataReader"].get(key)
+                        if current_val is not None and current_val != saved_val:
+                            raise ValueError(
+                                f"Configuration mismatch: The model was trained with DLDataReader.{key}={saved_val}, "
+                                f"but you are trying to predict with {key}={current_val}. "
+                                "Adjust the prediction configuration to match."
+                            )
+                model = model["model"]
+
+            if not isinstance(model, nn.Module):
+                raise TypeError(
+                    f"Expected a PyTorch 'nn.Module' object at '{model_path}', "
+                    f"but got '{type(model).__name__}'. "
+                    "Ensure the model was saved via 'torch.save(model, path)' rather than 'torch.save(model.state_dict(), path)'."
+                )
+            validate_conv_backend(
+                self.dl1dh_reader.image_mappers, model_conv_backend(model)
+            )
+            model.eval()
+            fallback_task_name = (
+                next(iter(model.head.heads_dict.keys()))
+                if hasattr(model, "head") and hasattr(model.head, "heads_dict")
+                else req_task
+            )
+            if self.num_devices > 1:
+                model = nn.DataParallel(model)
+            loaded_models[req_task] = (model, fallback_task_name)
+
+        dataset = PyTorchDataset(
             self.dl1dh_reader,
             self.indices,
             tasks=[],
-            batch_size=self.batch_size * self.num_devices,
             sort_by_intensity=self.sort_by_intensity,
             stack_telescope_images=self.stack_telescope_images,
         )
-        # Keras is only considering the last complete batch.
-        # In prediction mode we don't want to loose the last
-        # incomplete batch, so we are creating an additional
-        # batch generator for the remaining events.
-        data_loader_last_batch = None
-        if self.last_batch_size > 0:
-            last_batch_indices = self.indices[-self.last_batch_size :]
-            data_loader_last_batch = KerasSequence(
-                self.dl1dh_reader,
-                last_batch_indices,
-                tasks=[],
-                batch_size=self.last_batch_size,
-                sort_by_intensity=self.sort_by_intensity,
-                stack_telescope_images=self.stack_telescope_images,
+        dataloader_kwargs = {
+            "batch_size": None,
+            "num_workers": self.num_workers,
+            "pin_memory": torch.cuda.is_available(),
+        }
+        if self.num_workers > 0:
+            dataloader_kwargs["multiprocessing_context"] = "fork"
+        data_loader = DataLoader(
+            dataset,
+            sampler=BatchSampler(
+                SequentialSampler(dataset),
+                batch_size=self.batch_size * self.num_devices,
+                drop_last=False,
+            ),
+            **dataloader_kwargs,
+        )
+
+        predictions_by_task = {req_task: {} for req_task in loaded_models}
+        feature_vectors_by_task = {req_task: [] for req_task in loaded_models}
+
+        with torch.inference_mode():
+            for batch in data_loader:
+                inputs = batch[0]
+                if self.device.type != "cpu":
+                    if inputs.ndim == 4:
+                        inputs = inputs.to(
+                            self.device,
+                            memory_format=torch.contiguous_format,
+                            non_blocking=True,
+                        )
+                    else:
+                        inputs = inputs.contiguous().to(self.device, non_blocking=True)
+                elif inputs.ndim == 4 and not inputs.is_contiguous():
+                    inputs = inputs.contiguous()
+
+                for req_task, (model, fallback_task_name) in loaded_models.items():
+                    model_out = model(inputs)
+                    if isinstance(model_out, tuple) and len(model_out) == 2:
+                        predictions, features = model_out
+                    else:
+                        predictions, features = model_out, None
+                    if self.dl1_features and features is not None:
+                        feature_vectors_by_task[req_task].append(features.cpu().numpy())
+                    if isinstance(predictions, torch.Tensor):
+                        predictions_by_task[req_task].setdefault(
+                            fallback_task_name, []
+                        ).append(predictions.cpu().numpy())
+                    elif isinstance(predictions, dict):
+                        for task_name, output_tensor in predictions.items():
+                            predictions_by_task[req_task].setdefault(
+                                task_name, []
+                            ).append(output_tensor.cpu().numpy())
+
+        results = {}
+        for req_task in loaded_models:
+            predict_data = Table(
+                {
+                    task_name: np.concatenate(batches, axis=0)
+                    for task_name, batches in predictions_by_task[req_task].items()
+                }
             )
-        # Load the model from the specified path
-        model = keras.saving.load_model(model_path)
-        # Validate that the image mapper(s) and the loaded model's conv backend agree
-        validate_conv_backend(
-            self.dl1dh_reader.image_mappers, model_conv_backend(model)
-        )
-        prediction_colname = (
-            "type"
-            if isinstance(model.layers[-1], keras.layers.Softmax)
-            else model.layers[-1].name
-        )
-        backbone_model, feature_vectors = None, None
-        if self.dl1_features:
-            # Get the backbone model which is the second layer of the model
-            backbone_model = model.get_layer(index=1)
-            # Create a new head model with the same layers as the original model.
-            # The output of the backbone model is the input of the head model.
-            backbone_output_shape = keras.Input(model.layers[2].input.shape[1:])
-            x = backbone_output_shape
-            for layer in model.layers[2:]:
-                x = layer(x)
-            head = keras.Model(inputs=backbone_output_shape, outputs=x)
-            # Apply the backbone model with the data loader to retrieve the feature vectors
-            try:
-                feature_vectors = backbone_model.predict(data_loader)
-            except ValueError as err:
-                if str(err).startswith("Input 0 of layer"):
-                    raise ToolConfigurationError(
-                        "Model input shape does not match the prediction data. "
-                        "This is usually caused by selecting the wrong telescope_id. "
-                        "Please ensure the telescope configuration matches the one used for training."
-                    ) from err
-                raise
-            # Apply the head model with the feature vectors to retrieve the prediction
-            predict_data = Table({prediction_colname: head.predict(feature_vectors)})
-            # Predict the last batch and stack the results to the prediction data
-            if data_loader_last_batch is not None:
-                feature_vectors_last_batch = backbone_model.predict(
-                    data_loader_last_batch
-                )
-                feature_vectors = np.concatenate(
-                    (feature_vectors, feature_vectors_last_batch)
-                )
-                predict_data = vstack(
-                    [
-                        predict_data,
-                        Table(
-                            {
-                                prediction_colname: head.predict(
-                                    feature_vectors_last_batch
-                                )
-                            }
-                        ),
-                    ]
-                )
-        else:
-            # Predict the data using the loaded model
-            try:
-                predict_data = model.predict(data_loader)
-            except ValueError as err:
-                if str(err).startswith("Input 0 of layer"):
-                    raise ToolConfigurationError(
-                        "Model input shape does not match the prediction data. "
-                        "This is usually caused by selecting the wrong telescope_id. "
-                        "Please ensure the telescope configuration matches the one used for training."
-                    ) from err
-                raise
-            # Create a astropy table with the prediction results
-            # The classification task has a softmax layer as the last layer
-            # which returns the probabilities for each class in an array, while
-            # the regression tasks have output neurons which returns the
-            # predicted value for the task in a dictionary.
-            if prediction_colname == "type":
-                predict_data = Table({prediction_colname: predict_data})
-            else:
-                predict_data = Table(predict_data)
-            # Predict the last batch and stack the results to the prediction data
-            if data_loader_last_batch is not None:
-                predict_data_last_batch = model.predict(data_loader_last_batch)
-                if prediction_colname == "type":
-                    predict_data_last_batch = Table(
-                        {prediction_colname: predict_data_last_batch}
-                    )
-                else:
-                    predict_data_last_batch = Table(predict_data_last_batch)
-                predict_data = vstack([predict_data, predict_data_last_batch])
-        return predict_data, feature_vectors
+            fv_list = feature_vectors_by_task[req_task]
+            feature_vectors = (
+                np.concatenate(fv_list, axis=0)
+                if self.dl1_features and fv_list
+                else None
+            )
+            results[req_task] = (predict_data, feature_vectors)
+        return results
 
     def _predict_with_pytorch_model(self, model_path):
         """
@@ -896,96 +1107,60 @@ class PredictCTLearnModel(Tool):
         feature_vectors : np.ndarray
             Feature vectors extracted from the backbone model.
         """
-        # Load the model and make sure it is not a state dict
-        import torch
-        import torch.nn as nn
-        from torch.utils.data import BatchSampler, DataLoader, SequentialSampler
+        return self._predict_with_pytorch_models({"_single": model_path})["_single"]
 
-        from ctlearn.io.pytorch.dataset import PyTorchDataset
+    def _format_particletype_prediction(
+        self, example_identifiers, predict_data, feature_vectors
+    ):
+        """Format raw classification model output into a DL2 particle-type table."""
+        particletype_table = example_identifiers.copy()
+        preds = predict_data["type"]
+        if self.framework_type == FrameworkType.PYTORCH:
+            from scipy.special import softmax
 
-        model = torch.load(model_path, map_location=self.device, weights_only=False)
-
-        # Extract model and check config if it's a checkpoint dictionary
-        if isinstance(model, dict) and "model" in model:
-            saved_config = model.get("ctlearn_config", {})
-            current_config = dict(self.config) if self.config else {}
-
-            if "DLDataReader" in saved_config and "DLDataReader" in current_config:
-                for key, saved_val in saved_config["DLDataReader"].items():
-                    current_val = current_config["DLDataReader"].get(key)
-                    if current_val is not None and current_val != saved_val:
-                        raise ValueError(
-                            f"Configuration mismatch: The model was trained with DLDataReader.{key}={saved_val}, "
-                            f"but you are trying to predict with {key}={current_val}. "
-                            "Adjust the prediction configuration to match."
-                        )
-            model = model["model"]
-
-        if not isinstance(model, nn.Module):
-            raise TypeError(
-                f"Expected a PyTorch 'nn.Module' object at '{model_path}', "
-                f"but got '{type(model).__name__}'. "
-                "Ensure the model was saved via 'torch.save(model, path)' rather than 'torch.save(model.state_dict(), path)'."
-            )
-        # Validate that the image mapper(s) and the loaded model's conv backend agree
-        validate_conv_backend(
-            self.dl1dh_reader.image_mappers, model_conv_backend(model)
+            preds = softmax(preds, axis=1)
+        particletype_table.add_column(
+            preds.T[1], name=f"{self.prefixes['type']}_tel_prediction"
         )
-        model.eval()
-        # PyTorch DataLoaders natively handle drop_last=False,
-        # so we don't need a separate generator for incomplete batches.
-        # Replace 'PyTorchDataset' with your actual PyTorch Dataset implementation
-        dataset = PyTorchDataset(
-            self.dl1dh_reader,
-            self.indices,
-            tasks=[],
-            sort_by_intensity=self.sort_by_intensity,
-            stack_telescope_images=self.stack_telescope_images,
-        )
-        # Request whole batches from the dataset (one DLDataReader call per batch
-        # instead of one per event), which is crucial for the stereo performance.
-        data_loader = DataLoader(
-            dataset,
-            sampler=BatchSampler(
-                SequentialSampler(dataset),
-                batch_size=self.batch_size * self.num_devices,
-                drop_last=False,
+        return particletype_table, feature_vectors
+
+    def _format_energy_prediction(
+        self, example_identifiers, predict_data, feature_vectors
+    ):
+        """Format raw energy model output into a DL2 energy table."""
+        reco_energy = u.Quantity(
+            np.power(
+                10, np.asarray(predict_data["energy"], dtype=np.float32).reshape(-1)
             ),
-            batch_size=None,
-            pin_memory=torch.cuda.is_available(),
+            unit=u.TeV,
         )
-        predictions_dict, feature_vectors_list = {}, []
-        with torch.no_grad():
-            for batch in data_loader:  # Iterate over DataLoader without subscripting
-                inputs = batch[0].to(self.device)
-                predictions, features = model(inputs)
-                if self.dl1_features:
-                    feature_vectors_list.append(features.cpu().numpy())
-                # Standardize model outputs into predictions_dict using self.heads_dict
-                if isinstance(predictions, torch.Tensor):
-                    task_name = list(model.head.heads_dict.keys())[0]
-                    predictions_dict.setdefault(task_name, []).append(
-                        predictions.cpu().numpy()
-                    )
-                elif isinstance(predictions, dict):
-                    for task_name, output_tensor in predictions.items():
-                        predictions_dict.setdefault(task_name, []).append(
-                            output_tensor.cpu().numpy()
-                        )
-        # Concatenate batched prediction arrays and format into Astropy Table
-        predict_data = Table(
-            {
-                task_name: np.concatenate(batches, axis=0)
-                for task_name, batches in predictions_dict.items()
-            }
+        energy_table = example_identifiers.copy()
+        energy_table.add_column(
+            reco_energy, name=f"{self.prefixes['energy']}_tel_energy"
         )
-        # Concatenate features if extracted
-        feature_vectors = (
-            np.concatenate(feature_vectors_list, axis=0)
-            if self.dl1_features and feature_vectors_list
-            else None
-        )
-        return predict_data, feature_vectors
+        return energy_table, feature_vectors
+
+    def _format_cameradirection_prediction(
+        self, example_identifiers, predict_data, feature_vectors
+    ):
+        """Format raw camera-direction output into a DL2 camera-offset table."""
+        cam_coord_offset_x = u.Quantity(predict_data["cameradirection"].T[0], unit=u.m)
+        cam_coord_offset_y = u.Quantity(predict_data["cameradirection"].T[1], unit=u.m)
+        cameradirection_table = example_identifiers.copy()
+        cameradirection_table.add_column(cam_coord_offset_x, name="cam_coord_offset_x")
+        cameradirection_table.add_column(cam_coord_offset_y, name="cam_coord_offset_y")
+        return cameradirection_table, feature_vectors
+
+    def _format_skydirection_prediction(
+        self, example_identifiers, predict_data, feature_vectors
+    ):
+        """Format raw sky-direction output into a DL2 nominal-offset table."""
+        fov_lon = u.Quantity(predict_data["skydirection"].T[0], unit=u.deg)
+        fov_lat = u.Quantity(predict_data["skydirection"].T[1], unit=u.deg)
+        skydirection_table = example_identifiers.copy()
+        skydirection_table.add_column(fov_lon, name="fov_lon")
+        skydirection_table.add_column(fov_lat, name="fov_lat")
+        return skydirection_table, feature_vectors
 
     def _predict_particletype(self, example_identifiers):
         """
@@ -1006,23 +1181,12 @@ class PredictCTLearnModel(Tool):
         self.log.info(
             "Predicting for the classification of the primary particle type..."
         )
-        # Predict the data using the loaded type_model
         predict_data, feature_vectors = self._predict_with_model(
             self.load_type_model_from
         )
-        # Create prediction table and add the predicted classification score ('gammaness')
-        particletype_table = example_identifiers.copy()
-
-        preds = predict_data["type"]
-        if self.framework_type == FrameworkType.PYTORCH:
-            from scipy.special import softmax
-
-            preds = softmax(preds, axis=1)
-
-        particletype_table.add_column(
-            preds.T[1], name=f"{self.prefixes['type']}_tel_prediction"
+        return self._format_particletype_prediction(
+            example_identifiers, predict_data, feature_vectors
         )
-        return particletype_table, feature_vectors
 
     def _predict_energy(self, example_identifiers):
         """
@@ -1041,21 +1205,12 @@ class PredictCTLearnModel(Tool):
             Feature vectors extracted from the backbone model.
         """
         self.log.info("Predicting for the regression of the primary particle energy...")
-        # Predict the data using the loaded energy_model
         predict_data, feature_vectors = self._predict_with_model(
             self.load_energy_model_from
         )
-        # Convert the reconstructed energy from log10(TeV) to TeV
-        reco_energy = u.Quantity(
-            np.power(10, np.squeeze(predict_data["energy"])),
-            unit=u.TeV,
+        return self._format_energy_prediction(
+            example_identifiers, predict_data, feature_vectors
         )
-        # Create prediction table and add the reconstructed energy in TeV
-        energy_table = example_identifiers.copy()
-        energy_table.add_column(
-            reco_energy, name=f"{self.prefixes['energy']}_tel_energy"
-        )
-        return energy_table, feature_vectors
 
     def _predict_cameradirection(self, example_identifiers):
         """
@@ -1081,19 +1236,12 @@ class PredictCTLearnModel(Tool):
         self.log.info(
             "Predicting for the reconstruction of the primary particle arrival direction based on camera coordinate offsets..."
         )
-        # Predict the data using the loaded direction_model
         predict_data, feature_vectors = self._predict_with_model(
             self.load_cameradirection_model_from
         )
-        # For the direction task, the prediction is the camera coordinate offset in x and y
-        # from the telescope pointing.
-        cam_coord_offset_x = u.Quantity(predict_data["cameradirection"].T[0], unit=u.m)
-        cam_coord_offset_y = u.Quantity(predict_data["cameradirection"].T[1], unit=u.m)
-        # Create prediction table and add the reconstructed energy in TeV
-        cameradirection_table = example_identifiers.copy()
-        cameradirection_table.add_column(cam_coord_offset_x, name="cam_coord_offset_x")
-        cameradirection_table.add_column(cam_coord_offset_y, name="cam_coord_offset_y")
-        return cameradirection_table, feature_vectors
+        return self._format_cameradirection_prediction(
+            example_identifiers, predict_data, feature_vectors
+        )
 
     def _predict_skydirection(self, example_identifiers):
         """
@@ -1119,19 +1267,12 @@ class PredictCTLearnModel(Tool):
         self.log.info(
             "Predicting for the reconstruction of the primary particle arrival direction based on spherical coordinate offsets..."
         )
-        # Predict the data using the loaded direction_model
         predict_data, feature_vectors = self._predict_with_model(
             self.load_skydirection_model_from
         )
-        # For the direction task, the prediction is the spherical offset in fov_lon and fov_lat
-        # from the telescope pointing.
-        fov_lon = u.Quantity(predict_data["skydirection"].T[0], unit=u.deg)
-        fov_lat = u.Quantity(predict_data["skydirection"].T[1], unit=u.deg)
-        # Create prediction table and add the reconstructed fov_lon and fov_lat
-        skydirection_table = example_identifiers.copy()
-        skydirection_table.add_column(fov_lon, name="fov_lon")
-        skydirection_table.add_column(fov_lat, name="fov_lat")
-        return skydirection_table, feature_vectors
+        return self._format_skydirection_prediction(
+            example_identifiers, predict_data, feature_vectors
+        )
 
     def _transform_cam_coord_offsets_to_sky(self, table) -> Table:
         """

@@ -4,7 +4,14 @@ import numpy as np
 import pytest
 from ctapipe.core import run_tool
 from ctapipe.core.tool import ToolConfigurationError
-from ctapipe.io import TableLoader
+from ctapipe.io import TableLoader, read_table
+from ctapipe.io.hdf5dataformat import (
+    DL1_TEL_GROUP,
+    DL2_TEL_ENERGY_GROUP,
+    DL2_TEL_GEOMETRY_GROUP,
+    DL2_TEL_PARTICLETYPE_GROUP,
+)
+from dl1_data_handler.io.reader.base import DLDataReader
 from traitlets.config.loader import Config
 
 from ctlearn.conftest import MODEL_FILE_FORMATS
@@ -290,3 +297,161 @@ def test_predict_model_rejects_batch_larger_than_event_count(
         match="10 events are not enough to form a batch of size 16",
     ):
         tool.setup()
+
+
+@pytest.mark.parametrize("framework", ["Keras", "PyTorch"])
+@pytest.mark.parametrize("dl1_features", [False, True])
+def test_predict_mono_single_pass_multi_model_parity(
+    tmp_path,
+    ctlearn_trained_dl1_mono_models,
+    dl1_gamma_tel2_file,
+    framework,
+    dl1_features,
+    monkeypatch,
+):
+    """Verify multi-model mono prediction reads dataset batches only once and matches single-task outputs."""
+    type_model = ctlearn_trained_dl1_mono_models[f"{framework}_LST_type"]
+    energy_model = ctlearn_trained_dl1_mono_models[f"{framework}_LST_energy"]
+    dir_model = ctlearn_trained_dl1_mono_models[f"{framework}_LST_cameradirection"]
+
+    common_argv = [
+        f"--input_url={dl1_gamma_tel2_file}",
+        "--PredictCTLearnModel.batch_size=2",
+        "--DLImageReader.focal_length_choice=EQUIVALENT",
+        "--DLImageReader.allowed_tels=[2]",
+        "--TableQualityQuery.quality_criteria=[]",
+        "--no-dl1-images",
+        "--no-true-images",
+        "--dl2-telescope",
+    ]
+    if dl1_features:
+        common_argv.append("--dl1-features")
+
+    call_counts = []
+    orig_generate = DLDataReader.generate_mono_batch
+
+    def counted_generate(self, batch_indices):
+        call_counts[-1] += 1
+        return orig_generate(self, batch_indices)
+
+    monkeypatch.setattr(DLDataReader, "generate_mono_batch", counted_generate)
+
+    # Single-task baseline runs
+    single_outputs = {}
+    for task_flag, model_path in (
+        ("type", type_model),
+        ("energy", energy_model),
+        ("cameradirection", dir_model),
+    ):
+        call_counts.append(0)
+        out_path = tmp_path / f"single_{task_flag}.dl2.h5"
+        assert (
+            run_tool(
+                MonoPredictCTLearnModel(),
+                argv=common_argv
+                + [
+                    f"--output={out_path}",
+                    f"--PredictCTLearnModel.load_{task_flag}_model_from={model_path}",
+                ],
+                cwd=tmp_path,
+            )
+            == 0
+        )
+        single_outputs[task_flag] = out_path
+
+    # Multi-model single-pass run
+    call_counts.append(0)
+    multi_out = tmp_path / "multi.dl2.h5"
+    assert (
+        run_tool(
+            MonoPredictCTLearnModel(),
+            argv=common_argv
+            + [
+                f"--output={multi_out}",
+                f"--PredictCTLearnModel.load_type_model_from={type_model}",
+                f"--PredictCTLearnModel.load_energy_model_from={energy_model}",
+                f"--PredictCTLearnModel.load_cameradirection_model_from={dir_model}",
+            ],
+            cwd=tmp_path,
+        )
+        == 0
+    )
+
+    # Multi-model run must call generate_mono_batch the exact same number of times as 1 model
+    assert call_counts[-1] == call_counts[0]
+    assert call_counts[-1] > 0
+
+    t_single = read_table(
+        single_outputs["type"],
+        f"{DL2_TEL_PARTICLETYPE_GROUP}/CTLearnClassifier/tel_002",
+    )
+    t_multi = read_table(
+        multi_out,
+        f"{DL2_TEL_PARTICLETYPE_GROUP}/CTLearnClassifier/tel_002",
+    )
+    assert np.allclose(
+        t_multi["CTLearnClassifier_tel_prediction"],
+        t_single["CTLearnClassifier_tel_prediction"],
+        atol=1e-5,
+        equal_nan=True,
+    )
+
+    e_single = read_table(
+        single_outputs["energy"],
+        f"{DL2_TEL_ENERGY_GROUP}/CTLearnRegressor/tel_002",
+    )
+    e_multi = read_table(
+        multi_out,
+        f"{DL2_TEL_ENERGY_GROUP}/CTLearnRegressor/tel_002",
+    )
+    assert (
+        e_multi["CTLearnRegressor_tel_energy"].unit
+        == e_single["CTLearnRegressor_tel_energy"].unit
+    )
+    assert np.allclose(
+        np.asarray(e_multi["CTLearnRegressor_tel_energy"], dtype=np.float64),
+        np.asarray(e_single["CTLearnRegressor_tel_energy"], dtype=np.float64),
+        atol=1e-5,
+        equal_nan=True,
+    )
+
+    d_single = read_table(
+        single_outputs["cameradirection"],
+        f"{DL2_TEL_GEOMETRY_GROUP}/CTLearnCameraReconstructor/tel_002",
+    )
+    d_multi = read_table(
+        multi_out,
+        f"{DL2_TEL_GEOMETRY_GROUP}/CTLearnCameraReconstructor/tel_002",
+    )
+    assert (
+        d_multi["CTLearnCameraReconstructor_tel_alt"].unit
+        == d_single["CTLearnCameraReconstructor_tel_alt"].unit
+    )
+    assert np.allclose(
+        np.asarray(d_multi["CTLearnCameraReconstructor_tel_alt"], dtype=np.float64),
+        np.asarray(d_single["CTLearnCameraReconstructor_tel_alt"], dtype=np.float64),
+        atol=1e-5,
+        equal_nan=True,
+    )
+    assert (
+        d_multi["CTLearnCameraReconstructor_tel_az"].unit
+        == d_single["CTLearnCameraReconstructor_tel_az"].unit
+    )
+    assert np.allclose(
+        np.asarray(d_multi["CTLearnCameraReconstructor_tel_az"], dtype=np.float64),
+        np.asarray(d_single["CTLearnCameraReconstructor_tel_az"], dtype=np.float64),
+        atol=1e-5,
+        equal_nan=True,
+    )
+
+    if dl1_features:
+        f_multi = read_table(multi_out, f"{DL1_TEL_GROUP}/features/CTLearn/tel_002")
+        f_type = read_table(
+            single_outputs["type"], f"{DL1_TEL_GROUP}/features/CTLearn/tel_002"
+        )
+        assert np.allclose(
+            f_multi["CTLearn_tel_particletype_feature_vectors"],
+            f_type["CTLearn_tel_particletype_feature_vectors"],
+            atol=1e-5,
+            equal_nan=True,
+        )

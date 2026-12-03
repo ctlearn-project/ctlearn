@@ -141,11 +141,27 @@ class MonoPredictCTLearnModel(PredictCTLearnModel):
             pointing_info = super()._store_pointing(all_identifiers)
 
         self.log.info("Starting the prediction...")
+        active_models = {
+            task: path
+            for task, path in (
+                ("type", self.load_type_model_from),
+                ("energy", self.load_energy_model_from),
+                ("cameradirection", self.load_cameradirection_model_from),
+            )
+            if path is not None
+        }
+        predictions_by_task = super()._predict_models_single_pass(active_models)
+
         particletype_feature_vectors = None
         if self.load_type_model_from is not None:
-            # Predict the type of the primary particle
+            # Format the type prediction of the primary particle
+            self.log.info(
+                "Predicting for the classification of the primary particle type..."
+            )
             particletype_table, particletype_feature_vectors = (
-                super()._predict_particletype(example_identifiers)
+                super()._format_particletype_prediction(
+                    example_identifiers, *predictions_by_task["type"]
+                )
             )
             # Produce output table with NaNs for missing predictions
             if len(nonexample_identifiers) > 0:
@@ -298,9 +314,12 @@ class MonoPredictCTLearnModel(PredictCTLearnModel):
             )
         energy_feature_vectors = None
         if self.load_energy_model_from is not None:
-            # Predict the energy of the primary particle
-            energy_table, energy_feature_vectors = super()._predict_energy(
-                example_identifiers
+            # Format the energy prediction of the primary particle
+            self.log.info(
+                "Predicting for the regression of the primary particle energy..."
+            )
+            energy_table, energy_feature_vectors = super()._format_energy_prediction(
+                example_identifiers, *predictions_by_task["energy"]
             )
             # Produce output table with NaNs for missing predictions
             if len(nonexample_identifiers) > 0:
@@ -457,9 +476,14 @@ class MonoPredictCTLearnModel(PredictCTLearnModel):
                 right=pointing_info,
                 keys=TEL_EVENT_KEYS,
             )
-            # Predict the arrival direction of the primary particle
+            # Format the arrival direction prediction of the primary particle
+            self.log.info(
+                "Predicting for the reconstruction of the primary particle arrival direction based on camera coordinate offsets..."
+            )
             direction_table, direction_feature_vectors = (
-                super()._predict_cameradirection(example_identifiers)
+                super()._format_cameradirection_prediction(
+                    example_identifiers, *predictions_by_task["cameradirection"]
+                )
             )
             direction_tel_tables = []
             for tel_id in self.dl1dh_reader.selected_telescopes[

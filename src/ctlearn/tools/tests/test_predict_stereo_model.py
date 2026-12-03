@@ -4,7 +4,13 @@ import numpy as np
 import pytest
 from ctapipe.core import run_tool
 from ctapipe.io import TableLoader, read_table
-from ctapipe.io.hdf5dataformat import DL1_SUBARRAY_GROUP
+from ctapipe.io.hdf5dataformat import (
+    DL1_SUBARRAY_GROUP,
+    DL2_SUBARRAY_ENERGY_GROUP,
+    DL2_SUBARRAY_GEOMETRY_GROUP,
+    DL2_SUBARRAY_PARTICLETYPE_GROUP,
+)
+from dl1_data_handler.io.reader.base import DLDataReader
 
 from ctlearn.conftest import MODEL_FILE_FORMATS
 from ctlearn.tools.predict_stereo_model import StereoPredictCTLearnModel
@@ -169,3 +175,152 @@ def test_predict_stereo_model_with_dl1_images(
         assert f"CTLearn_{col}_feature_vectors" in feature_table.colnames, (
             f"{col} missing in DL1 feature table {feature_table_path}"
         )
+
+
+@pytest.mark.parametrize("framework", ["Keras", "PyTorch"])
+@pytest.mark.parametrize("dl1_features", [False, True])
+def test_predict_stereo_single_pass_multi_model_parity(
+    tmp_path,
+    ctlearn_trained_dl1_stereo_models,
+    dl1_gamma_file,
+    framework,
+    dl1_features,
+    monkeypatch,
+):
+    """Verify multi-model stereo prediction reads dataset batches once and matches single-task outputs."""
+    type_model = ctlearn_trained_dl1_stereo_models[f"{framework}_MST_type"]
+    energy_model = ctlearn_trained_dl1_stereo_models[f"{framework}_MST_energy"]
+    dir_model = ctlearn_trained_dl1_stereo_models[f"{framework}_MST_skydirection"]
+
+    common_argv = [
+        f"--input_url={dl1_gamma_file}",
+        "--PredictCTLearnModel.batch_size=2",
+        "--PredictCTLearnModel.stack_telescope_images=True",
+        "--DLImageReader.mode=stereo",
+        "--DLImageReader.focal_length_choice=EQUIVALENT",
+        "--DLImageReader.allowed_tels=[7, 13, 15]",
+        "--no-dl1-images",
+        "--no-true-images",
+    ]
+    if dl1_features:
+        common_argv.append("--dl1-features")
+
+    call_counts = []
+    orig_generate = DLDataReader.generate_stereo_batch
+
+    def counted_generate(self, batch_indices):
+        call_counts[-1] += 1
+        return orig_generate(self, batch_indices)
+
+    monkeypatch.setattr(DLDataReader, "generate_stereo_batch", counted_generate)
+
+    single_outputs = {}
+    for task_flag, model_path in (
+        ("type", type_model),
+        ("energy", energy_model),
+        ("skydirection", dir_model),
+    ):
+        call_counts.append(0)
+        out_path = tmp_path / f"single_{task_flag}.dl2.h5"
+        assert (
+            run_tool(
+                StereoPredictCTLearnModel(),
+                argv=common_argv
+                + [
+                    f"--output={out_path}",
+                    f"--PredictCTLearnModel.load_{task_flag}_model_from={model_path}",
+                ],
+                cwd=tmp_path,
+            )
+            == 0
+        )
+        single_outputs[task_flag] = out_path
+
+    call_counts.append(0)
+    multi_out = tmp_path / "multi.dl2.h5"
+    assert (
+        run_tool(
+            StereoPredictCTLearnModel(),
+            argv=common_argv
+            + [
+                f"--output={multi_out}",
+                f"--PredictCTLearnModel.load_type_model_from={type_model}",
+                f"--PredictCTLearnModel.load_energy_model_from={energy_model}",
+                f"--PredictCTLearnModel.load_skydirection_model_from={dir_model}",
+            ],
+            cwd=tmp_path,
+        )
+        == 0
+    )
+
+    assert call_counts[-1] == call_counts[0]
+    assert call_counts[-1] > 0
+
+    t_single = read_table(
+        single_outputs["type"],
+        f"{DL2_SUBARRAY_PARTICLETYPE_GROUP}/CTLearnClassifier",
+    )
+    t_multi = read_table(
+        multi_out,
+        f"{DL2_SUBARRAY_PARTICLETYPE_GROUP}/CTLearnClassifier",
+    )
+    assert np.allclose(
+        t_multi["CTLearnClassifier_prediction"],
+        t_single["CTLearnClassifier_prediction"],
+        atol=1e-5,
+        equal_nan=True,
+    )
+
+    e_single = read_table(
+        single_outputs["energy"],
+        f"{DL2_SUBARRAY_ENERGY_GROUP}/CTLearnRegressor",
+    )
+    e_multi = read_table(
+        multi_out,
+        f"{DL2_SUBARRAY_ENERGY_GROUP}/CTLearnRegressor",
+    )
+    assert (
+        e_multi["CTLearnRegressor_energy"].unit
+        == e_single["CTLearnRegressor_energy"].unit
+    )
+    assert np.allclose(
+        np.asarray(e_multi["CTLearnRegressor_energy"], dtype=np.float64),
+        np.asarray(e_single["CTLearnRegressor_energy"], dtype=np.float64),
+        atol=1e-5,
+        equal_nan=True,
+    )
+
+    d_single = read_table(
+        single_outputs["skydirection"],
+        f"{DL2_SUBARRAY_GEOMETRY_GROUP}/CTLearnSkyReconstructor",
+    )
+    d_multi = read_table(
+        multi_out,
+        f"{DL2_SUBARRAY_GEOMETRY_GROUP}/CTLearnSkyReconstructor",
+    )
+    assert (
+        d_multi["CTLearnSkyReconstructor_alt"].unit
+        == d_single["CTLearnSkyReconstructor_alt"].unit
+    )
+    assert np.allclose(
+        np.asarray(d_multi["CTLearnSkyReconstructor_alt"], dtype=np.float64),
+        np.asarray(d_single["CTLearnSkyReconstructor_alt"], dtype=np.float64),
+        atol=1e-5,
+        equal_nan=True,
+    )
+    assert (
+        d_multi["CTLearnSkyReconstructor_az"].unit
+        == d_single["CTLearnSkyReconstructor_az"].unit
+    )
+    assert np.allclose(
+        np.asarray(d_multi["CTLearnSkyReconstructor_az"], dtype=np.float64),
+        np.asarray(d_single["CTLearnSkyReconstructor_az"], dtype=np.float64),
+        atol=1e-5,
+        equal_nan=True,
+    )
+
+    if dl1_features:
+        f_multi = read_table(multi_out, f"{DL1_SUBARRAY_GROUP}/features/CTLearn")
+        assert "CTLearn_particletype_feature_vectors" in f_multi.colnames
+        assert "CTLearn_energy_feature_vectors" in f_multi.colnames
+        assert "CTLearn_geometry_feature_vectors" in f_multi.colnames
