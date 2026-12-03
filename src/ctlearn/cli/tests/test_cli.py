@@ -458,6 +458,8 @@ def test_keras_rich_progress_callback_unit():
             records.append(record)
 
     handler = _ListHandler()
+    prev_level = test_logger.level
+    test_logger.setLevel(logging.INFO)
     test_logger.addHandler(handler)
     try:
         cb = RichProgressCallback(
@@ -476,6 +478,7 @@ def test_keras_rich_progress_callback_unit():
         cb.on_train_end()  # Idempotent
     finally:
         test_logger.removeHandler(handler)
+        test_logger.setLevel(prev_level)
 
     assert cb.epochs_completed == 2
     assert cb.best_val_loss == pytest.approx(0.45)
@@ -673,19 +676,18 @@ def test_run_cli_error_finalizes_provenance_log(monkeypatch, tmp_path):
     assert ki_data[0]["status"] == "interrupted"
     assert ki_data[0]["exit_code"] == 130
 
-    # 4) TrainCTLearnPyTorchModel failing in setup() writes provenance even when output_dir exists/fails
+    # 4) TrainCTLearnPyTorchModel failing in setup() writes provenance even when sig_dir has no files
     Provenance().clear()
     sig_dir = tmp_path / "sig"
     sig_dir.mkdir()
-    existing_out = tmp_path / "existing_out"
-    existing_out.mkdir()
+    missing_sig_out = tmp_path / "missing_sig_out"
     prov_train = tmp_path / "train_fail.provenance.json"
     with pytest.raises(SystemExit) as train_exc:
         run_cli(
             TrainCTLearnPyTorchModel,
             argv=[
                 f"--signal={sig_dir}",
-                f"--output={existing_out}",
+                f"--output={missing_sig_out}",
                 "--reco=energy",
                 f"--provenance-log={prov_train}",
             ],
@@ -698,7 +700,7 @@ def test_run_cli_error_finalizes_provenance_log(monkeypatch, tmp_path):
     assert train_data[0]["activity_name"] == "ctlearn-train-pytorch-model"
     assert train_data[0]["status"] == "error"
     assert train_data[0]["exit_code"] == 2
-    assert not (existing_out / prov_train.name).exists()
+    assert not (missing_sig_out / prov_train.name).exists()
 
 
 def test_is_debug_mode_recognizes_ctapipe_flags_and_argv_none(monkeypatch):
@@ -881,8 +883,7 @@ def test_no_banner_printed_on_failed_setup(monkeypatch, tmp_path, capsys):
     # 2) TrainCTLearnPyTorchModel failing in setup() prints error panel WITHOUT banner
     sig_dir = tmp_path / "sig"
     sig_dir.mkdir()
-    existing_out = tmp_path / "out"
-    existing_out.mkdir()
+    new_out = tmp_path / "out_missing_sig"
     buf.truncate(0)
     buf.seek(0)
     BannerManager().reset()
@@ -892,7 +893,7 @@ def test_no_banner_printed_on_failed_setup(monkeypatch, tmp_path, capsys):
             TrainCTLearnPyTorchModel,
             argv=[
                 f"--signal={sig_dir}",
-                f"--output={existing_out}",
+                f"--output={new_out}",
                 "--reco=energy",
             ],
             console=con,
@@ -900,7 +901,7 @@ def test_no_banner_printed_on_failed_setup(monkeypatch, tmp_path, capsys):
     assert train_exc.value.code == 2
     assert DEFAULT_TITLE not in capsys.readouterr().err
     assert "ToolConfigurationError" in buf.getvalue()
-    assert "already exists" in buf.getvalue()
+    assert "No signal files found" in buf.getvalue()
     assert DEFAULT_TITLE not in buf.getvalue()
 
     # 3) Valid run after setup() succeeds DOES print the banner before start()
