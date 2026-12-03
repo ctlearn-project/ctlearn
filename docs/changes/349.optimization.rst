@@ -1,0 +1,1 @@
+Optimize LST-1 prediction I/O with vectorized macro-block reads, Numba CSR image mapping, single-pass multi-model inference, persistent single-handle HDF5 I/O, and opt-in ``--load-in-memory`` RAM loading.
