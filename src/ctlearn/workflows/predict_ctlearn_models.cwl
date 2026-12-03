@@ -28,25 +28,37 @@ inputs:
 
   type_model:
     type: File?
-    doc: Trained Keras or PyTorch particle classification model.
+    doc: Trained particle classification model (Keras, PyTorch, ONNX .onnx, or TensorRT .engine/.trt).
+    secondaryFiles:
+      - pattern: .meta.json
+        required: false
     inputBinding:
       prefix: --type_model
 
   energy_model:
     type: File?
-    doc: Trained Keras or PyTorch energy regression model.
+    doc: Trained energy regression model (Keras, PyTorch, ONNX .onnx, or TensorRT .engine/.trt).
+    secondaryFiles:
+      - pattern: .meta.json
+        required: false
     inputBinding:
       prefix: --energy_model
 
   cameradirection_model:
     type: File?
-    doc: Trained Keras or PyTorch camera-coordinate direction model.
+    doc: Trained camera-coordinate direction model (Keras, PyTorch, ONNX .onnx, or TensorRT .engine/.trt).
+    secondaryFiles:
+      - pattern: .meta.json
+        required: false
     inputBinding:
       prefix: --cameradirection_model
 
   skydirection_model:
     type: File?
-    doc: Trained Keras or PyTorch sky-coordinate direction model.
+    doc: Trained sky-coordinate direction model (Keras, PyTorch, ONNX .onnx, or TensorRT .engine/.trt).
+    secondaryFiles:
+      - pattern: .meta.json
+        required: false
     inputBinding:
       prefix: --skydirection_model
 
@@ -63,6 +75,13 @@ inputs:
     doc: Output DL2 filename relative to the CWL working directory.
     inputBinding:
       prefix: --output
+
+  overwrite:
+    type: boolean
+    default: false
+    doc: Overwrite the output DL2 file if it already exists.
+    inputBinding:
+      prefix: --overwrite
 
   provenance_log_filename:
     type: string?

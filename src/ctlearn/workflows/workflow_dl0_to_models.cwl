@@ -134,7 +134,7 @@ steps:
     in:
       mode: mode
       waveform_flag: waveform_flag
-    out: [mode, waveform_flag]
+    out: [validated_mode, validated_waveform_flag]
   signal:
     run: workflow_process_and_merge.cwl
     in:
@@ -142,7 +142,7 @@ steps:
       prefix:
         default: signal
       processing_config: processing_config
-      waveform_flag: check/waveform_flag
+      waveform_flag: check/validated_waveform_flag
       merge_config: merge_config
       merge_strategy: merge_strategy
       max_files_per_merge: max_files_per_merge
@@ -154,7 +154,7 @@ steps:
       prefix:
         default: background
       processing_config: processing_config
-      waveform_flag: check/waveform_flag
+      waveform_flag: check/validated_waveform_flag
       merge_config: merge_config
       merge_strategy: merge_strategy
       max_files_per_merge: max_files_per_merge
@@ -213,7 +213,7 @@ steps:
         default: ["*.dl1.h5"]
       config_files: direction_training_config
       reconstruction_task:
-        source: check/mode
+        source: check/validated_mode
         valueFrom: '$(self === "mono" ? "cameradirection" : "skydirection")'
       output_directory:
         default: direction_training

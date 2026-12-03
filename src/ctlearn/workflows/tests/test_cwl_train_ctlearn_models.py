@@ -324,3 +324,27 @@ def test_cwl_train_ctlearn_models_with_r1_mono_data(
         "tensorboard_val_log",
     ):
         assert outputs[output] is None
+
+
+@pytest.mark.cwl_workflow
+def test_cwl_train_ctlearn_models_default_output_directory(
+    tmp_path, dl1_gamma_file, dl1_mono_training_config_file
+):
+    """Omitting output_directory uses the non-existing default directory."""
+    signal = tmp_path / "signal"
+    signal.mkdir()
+    shutil.copy(dl1_gamma_file, signal)
+    job = {
+        "framework": "pytorch",
+        "signal_input": {"class": "Directory", "path": str(signal)},
+        "pattern_signal": ["*.dl1.h5"],
+        "config_files": [{"class": "File", "path": str(dl1_mono_training_config_file)}],
+        "reconstruction_task": "energy",
+    }
+    outdir, outputs = run_cwl_workflow(tmp_path, TRAINING_WORKFLOW, job)
+    training_dir = outdir / "ctlearn_training"
+    location = urlparse(outputs["model_directory"]["location"])
+    assert location.scheme == "file"
+    assert Path(url2pathname(location.path)) == training_dir
+    assert (training_dir / "ctlearn_model.pth").is_file()
+    assert (training_dir / "training_log.csv").is_file()

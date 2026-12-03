@@ -1,0 +1,1 @@
+Fix Dockerfile source copy, CWL workflow defaults and validation, ``ctapipe`` metadata and provenance handling, and vectorize ``select_subarray_events``.
