@@ -15,33 +15,33 @@ from .palette import CTLEARN_BLUE, CTLEARN_CYAN, CTLEARN_GREY, CTLEARN_YELLOW
 from .progress import console as default_console
 
 DEFAULT_BANNER = r"""
-             *             
-            /|\            
-           / * \           
-          / /|\ \          
-         : / | \ :         
-        : /  |  \ :        
-       :  .-[O]-.  :       
-      :  /   |   \  :      
-     .++/+---+---+\++.     
-    +++++++++++++++++++    
-    +++++++[===]+++++++    
-     +++++++++++++++++     
-      \+++++++++++++/      
-         \___|___/         
-        =====^=====        
+             *
+            /|\
+           / * \
+          / /|\ \
+         : / | \ :
+        : /  |  \ :
+       :  .-[O]-.  :
+      :  /   |   \  :
+     .++/+---+---+\++.
+    +++++++++++++++++++
+    +++++++[===]+++++++
+     +++++++++++++++++
+      \+++++++++++++/
+         \___|___/
+        =====^=====
 """
 
 #: Half-scale Cherenkov telescope/shower art for narrow terminals.
 SMALL_BANNER = r"""
-      *      
-     /|\     
-    :/*\:    
-   : [O] :   
-  .++|+|++.  
-  +++++++++  
-   \+++++/   
-   ===^===   
+      *
+     /|\
+    :/*\:
+   : [O] :
+  .++|+|++.
+  +++++++++
+   \+++++/
+   ===^===
 """
 
 DEFAULT_TITLE = "CTLearn: Deep Learning for Cherenkov Telescope Data"

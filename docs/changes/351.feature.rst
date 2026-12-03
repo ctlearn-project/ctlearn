@@ -1,0 +1,1 @@
+Add Rich CLI banners, nested progress bars, stderr-isolated clean logging, and ``ctapipe.core.Tool``-aligned error panels across training and prediction tools.
