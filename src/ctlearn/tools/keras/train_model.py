@@ -16,19 +16,20 @@ from ctlearn.cli import (
     suppress_framework_noise,
 )
 
+# Silence TF/Abseil C++ startup chatter before importing TensorFlow or Keras.
 suppress_framework_noise(debug=is_debug_mode([]))
 
-import keras
-import tensorflow as tf
-from ctapipe.core.tool import ToolConfigurationError
-from ctapipe.core.traits import Path, classes_with_traits
-from dl1_data_handler.io.reader.base import DLDataReader
+import keras  # noqa: E402
+import tensorflow as tf  # noqa: E402
+from ctapipe.core.tool import ToolConfigurationError  # noqa: E402
+from ctapipe.core.traits import Path, classes_with_traits  # noqa: E402
+from dl1_data_handler.io.reader.base import DLDataReader  # noqa: E402
 
-import ctlearn.core.keras.model  # noqa: F401  # Register model subclasses.
-from ctlearn.core.model import CTLearnModel
-from ctlearn.io.keras.sequence import KerasSequence
-from ctlearn.tools.train_model import TrainCTLearnModel
-from ctlearn.tools.utils import model_conv_backend, validate_conv_backend
+import ctlearn.core.keras.model  # noqa: E402, F401  # Register model subclasses.
+from ctlearn.core.model import CTLearnModel  # noqa: E402
+from ctlearn.io.keras.sequence import KerasSequence  # noqa: E402
+from ctlearn.tools.train_model import TrainCTLearnModel  # noqa: E402
+from ctlearn.tools.utils import model_conv_backend, validate_conv_backend  # noqa: E402
 
 
 class LoggingModelCheckpoint(keras.callbacks.ModelCheckpoint):

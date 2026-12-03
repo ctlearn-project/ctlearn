@@ -340,9 +340,7 @@ class TrainCTLearnPyTorchModel(TrainCTLearnModel):
                 final_train_loss = train_loss
                 final_val_loss = val_loss
                 final_lr = current_lr
-                progress.finish_epoch(
-                    loss=train_loss, val_loss=val_loss, lr=current_lr
-                )
+                progress.finish_epoch(loss=train_loss, val_loss=val_loss, lr=current_lr)
 
                 epoch_metrics = [
                     ("loss", train_loss),

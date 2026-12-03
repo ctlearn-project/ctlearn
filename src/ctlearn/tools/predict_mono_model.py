@@ -36,6 +36,7 @@ from ctapipe.reco.stereo_combination import StereoCombiner
 from ctapipe.reco.utils import add_defaults_and_meta
 from dl1_data_handler.io.reader.base import ProcessType
 
+from ctlearn.cli import run_cli
 from ctlearn.tools.predict_model import PredictCTLearnModel
 
 # Convenient constants for column names and table keys
@@ -717,9 +718,7 @@ def main():
     This function instantiates the Tool class and invokes its `run()` method,
     which sequentially executes the `setup()`, `start()`, and `finish()` methods.
     """
-    # Run the tool
-    tool = MonoPredictCTLearnModel()
-    tool.run()
+    run_cli(MonoPredictCTLearnModel)
 
 
 if __name__ == "__main__":
