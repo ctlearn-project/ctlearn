@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import json
 import logging
 import multiprocessing
 import os
@@ -17,18 +18,22 @@ import pytest
 import tables
 from astropy.utils.metadata import MergeConflictWarning
 from ctapipe.core import Tool, run_tool
+from ctapipe.core.provenance import Provenance
 from ctapipe.core.tool import ToolConfigurationError
-from ctapipe.core.traits import Bool, flag
+from ctapipe.core.traits import Bool, TraitError
 from rich.console import Console
+from traitlets.config import Config
 
 from ctlearn.cli import (
     DEFAULT_TITLE,
     LOGGER_NAME,
     BannerManager,
     ProgressBarSingleton,
+    cli_flags,
     create_progress_bar,
     format_cli_error,
     install_tool_cli,
+    is_debug_mode,
     is_quiet,
     prediction_progress,
     print_banner,
@@ -95,22 +100,23 @@ def _make_interactive_console(
 
 class DummyCliTool(Tool):
     name = "dummy-cli-tool"
-    quiet = Bool(default_value=None, allow_none=True).tag(config=True)
     show_banner = Bool(default_value=True, allow_none=False).tag(config=True)
     fail_mode = Bool(default_value=False).tag(config=True)
+    fail_in_setup = Bool(default_value=False).tag(config=True)
 
     flags: ClassVar[dict] = {
-        **flag("quiet", "DummyCliTool.quiet", "Quiet", "Not quiet"),
-        **flag("banner", "DummyCliTool.show_banner", "Banner", "No banner"),
+        **cli_flags("DummyCliTool"),
     }
 
     def setup(self):
-        self._cli_state = install_tool_cli(
-            self, quiet=self.quiet, show_banner=self.show_banner
-        )
+        self._cli_state = install_tool_cli(self, show_banner=self.show_banner)
+        if self.fail_in_setup:
+            raise ToolConfigurationError("invalid setup configuration")
 
     def start(self):
+        self.log.debug("dummy debug log")
         self.log.info("dummy milestone log")
+        self.log.warning("dummy warning log")
         if self.fail_mode:
             raise ToolConfigurationError("invalid dummy setting")
 
@@ -489,7 +495,7 @@ def test_format_cli_error_and_run_cli_behavior(monkeypatch, tmp_path):
     assert "bad path" in rendered
     assert "--help" in rendered
 
-    # run_cli catches ToolConfigurationError -> renders compact panel + SystemExit(1)
+    # run_cli catches ToolConfigurationError -> renders compact panel + SystemExit(2)
     buf.truncate(0)
     buf.seek(0)
     monkeypatch.chdir(tmp_path)
@@ -499,13 +505,13 @@ def test_format_cli_error_and_run_cli_behavior(monkeypatch, tmp_path):
             argv=["--DummyCliTool.fail_mode=True", "--no-banner"],
             console=con,
         )
-    assert exc_info.value.code == 1
+    assert exc_info.value.code == 2
     cli_out = buf.getvalue()
     assert "ToolConfigurationError" in cli_out
     assert "invalid dummy setting" in cli_out
     assert "Traceback (most recent call last)" not in cli_out
 
-    # Under --log-level=DEBUG, full traceback is printed
+    # Under --log-level=DEBUG, full traceback is printed with exit code 2
     buf.truncate(0)
     buf.seek(0)
     with pytest.raises(SystemExit) as debug_exc:
@@ -514,10 +520,10 @@ def test_format_cli_error_and_run_cli_behavior(monkeypatch, tmp_path):
             argv=["--DummyCliTool.fail_mode=True", "--no-banner", "--log-level=DEBUG"],
             console=con,
         )
-    assert debug_exc.value.code == 1
+    assert debug_exc.value.code == 2
     assert "Traceback (most recent call last)" in buf.getvalue()
 
-    # Under CTLEARN_LOG_LEVEL=DEBUG, full traceback is also printed
+    # Under CTLEARN_LOG_LEVEL=DEBUG, full traceback is also printed with exit code 2
     buf.truncate(0)
     buf.seek(0)
     monkeypatch.setenv("CTLEARN_LOG_LEVEL", "DEBUG")
@@ -527,7 +533,7 @@ def test_format_cli_error_and_run_cli_behavior(monkeypatch, tmp_path):
             argv=["--DummyCliTool.fail_mode=True", "--no-banner"],
             console=con,
         )
-    assert env_debug_exc.value.code == 1
+    assert env_debug_exc.value.code == 2
     assert "Traceback (most recent call last)" in buf.getvalue()
     monkeypatch.delenv("CTLEARN_LOG_LEVEL")
 
@@ -549,17 +555,33 @@ def test_format_cli_error_and_run_cli_behavior(monkeypatch, tmp_path):
             raises=True,
         )
 
-    # Expected OSError / FileNotFoundError / ValueError render compact panels
-    def _make_raising_tool(exc_type, message):
+    # TraitError -> exit code 2; OSError / ValueError / unexpected RuntimeError -> exit code 1;
+    # KeyboardInterrupt -> exit code 130.
+    def _make_raising_tool(exc_type, message=None):
         class RaisingTool(DummyCliTool):
             def start(self):
-                raise exc_type(message)
+                raise (exc_type() if message is None else exc_type(message))
 
         return RaisingTool
+
+    buf.truncate(0)
+    buf.seek(0)
+    with pytest.raises(SystemExit) as trait_exc:
+        run_cli(
+            _make_raising_tool(TraitError, "bad trait value"),
+            argv=["--no-banner"],
+            console=con,
+        )
+    assert trait_exc.value.code == 2
+    trait_out = buf.getvalue()
+    assert "TraitError" in trait_out
+    assert "bad trait value" in trait_out
+    assert "--help" in trait_out
 
     for exc_cls, msg in (
         (FileNotFoundError, "missing file.h5"),
         (ValueError, "bad value"),
+        (RuntimeError, "unexpected failure"),
     ):
         buf.truncate(0)
         buf.seek(0)
@@ -574,6 +596,323 @@ def test_format_cli_error_and_run_cli_behavior(monkeypatch, tmp_path):
         assert exc_cls.__name__ in out
         assert msg in out
         assert "Traceback (most recent call last)" not in out
+
+    with pytest.raises(SystemExit) as ki_exc:
+        run_cli(
+            _make_raising_tool(KeyboardInterrupt),
+            argv=["--no-banner"],
+            console=con,
+        )
+    assert ki_exc.value.code == 130
+
+
+def test_run_cli_error_finalizes_provenance_log(monkeypatch, tmp_path):
+    from ctlearn.tools.pytorch.train_model import TrainCTLearnPyTorchModel
+
+    monkeypatch.chdir(tmp_path)
+    con, _ = _make_interactive_console(width=100)
+
+    # 1) ToolConfigurationError in setup() writes non-empty error provenance with exit_code=2
+    Provenance().clear()
+    prov_file = tmp_path / "error.provenance.json"
+    with pytest.raises(SystemExit) as exc_info:
+        run_cli(
+            DummyCliTool,
+            argv=[
+                "--DummyCliTool.fail_in_setup=True",
+                "--no-banner",
+                f"--provenance-log={prov_file}",
+            ],
+            console=con,
+        )
+    assert exc_info.value.code == 2
+    assert Provenance().active_activity_names == []
+    data = json.loads(prov_file.read_text())
+    assert len(data) == 1
+    assert data[0]["activity_name"] == "dummy-cli-tool"
+    assert data[0]["status"] == "error"
+    assert data[0]["exit_code"] == 2
+
+    # 2) Unexpected RuntimeError writes exit_code=1 provenance without leaving open activity
+    class RuntimeFailTool(DummyCliTool):
+        def start(self):
+            raise RuntimeError("boom")
+
+    Provenance().clear()
+    prov_rt = tmp_path / "runtime.provenance.json"
+    with pytest.raises(SystemExit) as rt_exc:
+        run_cli(
+            RuntimeFailTool,
+            argv=["--no-banner", f"--provenance-log={prov_rt}"],
+            console=con,
+        )
+    assert rt_exc.value.code == 1
+    assert Provenance().active_activity_names == []
+    rt_data = json.loads(prov_rt.read_text())
+    assert len(rt_data) == 1
+    assert rt_data[0]["status"] == "error"
+    assert rt_data[0]["exit_code"] == 1
+
+    # 3) KeyboardInterrupt writes interrupted provenance with exit_code=130
+    class InterruptTool(DummyCliTool):
+        def start(self):
+            raise KeyboardInterrupt
+
+    Provenance().clear()
+    prov_ki = tmp_path / "interrupt.provenance.json"
+    with pytest.raises(SystemExit) as ki_exc:
+        run_cli(
+            InterruptTool,
+            argv=["--no-banner", f"--provenance-log={prov_ki}"],
+            console=con,
+        )
+    assert ki_exc.value.code == 130
+    assert Provenance().active_activity_names == []
+    ki_data = json.loads(prov_ki.read_text())
+    assert len(ki_data) == 1
+    assert ki_data[0]["status"] == "interrupted"
+    assert ki_data[0]["exit_code"] == 130
+
+    # 4) TrainCTLearnPyTorchModel failing in setup() writes provenance even when output_dir exists/fails
+    Provenance().clear()
+    sig_dir = tmp_path / "sig"
+    sig_dir.mkdir()
+    existing_out = tmp_path / "existing_out"
+    existing_out.mkdir()
+    prov_train = tmp_path / "train_fail.provenance.json"
+    with pytest.raises(SystemExit) as train_exc:
+        run_cli(
+            TrainCTLearnPyTorchModel,
+            argv=[
+                f"--signal={sig_dir}",
+                f"--output={existing_out}",
+                "--reco=energy",
+                f"--provenance-log={prov_train}",
+            ],
+            console=con,
+        )
+    assert train_exc.value.code == 2
+    assert Provenance().active_activity_names == []
+    train_data = json.loads(prov_train.read_text())
+    assert len(train_data) == 1
+    assert train_data[0]["activity_name"] == "ctlearn-train-pytorch-model"
+    assert train_data[0]["status"] == "error"
+    assert train_data[0]["exit_code"] == 2
+    assert not (existing_out / prov_train.name).exists()
+
+
+def test_is_debug_mode_recognizes_ctapipe_flags_and_argv_none(monkeypatch):
+    monkeypatch.delenv("CTAPIPE_TOOL_DEBUG", raising=False)
+    monkeypatch.delenv("CTLEARN_LOG_LEVEL", raising=False)
+
+    for argv in (
+        ["-v"],
+        ["--verbose"],
+        ["--debug"],
+        ["--log-level=DEBUG"],
+        ["--log-level=10"],
+        ["--log-level", "DEBUG"],
+        ["--log-level", "10"],
+        ["--Application.log_level=DEBUG"],
+        ["--Application.log_level=10"],
+        ["--Tool.log_level=10"],
+    ):
+        assert is_debug_mode(argv) is True, f"Expected debug mode for {argv!r}"
+
+    for argv in (
+        [],
+        ["--log-level=INFO"],
+        ["--log-level=30"],
+        ["--log-level", "WARN"],
+        ["--Application.log_level=INFO"],
+        ["--", "--debug"],
+    ):
+        assert is_debug_mode(argv) is False, f"Unexpected debug mode for {argv!r}"
+
+    monkeypatch.setattr(sys, "argv", ["ctlearn-train-keras-model", "--debug"])
+    assert is_debug_mode(None) is True
+    monkeypatch.setattr(sys, "argv", ["ctlearn-train-keras-model", "--log-level=10"])
+    assert is_debug_mode(None) is True
+    monkeypatch.setattr(sys, "argv", ["ctlearn-train-keras-model", "--reco=energy"])
+    assert is_debug_mode(None) is False
+
+
+def test_install_tool_cli_default_info_and_explicit_log_levels(
+    monkeypatch, tmp_path, capsys
+):
+    monkeypatch.delenv("CTLEARN_LOG_LEVEL", raising=False)
+    monkeypatch.delenv("CTLEARN_QUIET", raising=False)
+    monkeypatch.chdir(tmp_path)
+
+    # 1) Default Tool.log_level (30) must NOT silence INFO logs
+    capsys.readouterr()
+    assert run_tool(DummyCliTool(), argv=["--no-banner"], cwd=tmp_path) == 0
+    default_err = capsys.readouterr().err
+    assert "dummy milestone log" in default_err
+    assert "dummy warning log" in default_err
+    assert "dummy debug log" not in default_err
+
+    # 2) Explicit --log-level=WARN / 30 suppresses INFO while keeping WARNING
+    for flag_val in ("WARN", "30"):
+        capsys.readouterr()
+        assert (
+            run_tool(
+                DummyCliTool(),
+                argv=["--no-banner", f"--log-level={flag_val}"],
+                cwd=tmp_path,
+            )
+            == 0
+        )
+        warn_err = capsys.readouterr().err
+        assert "dummy milestone log" not in warn_err
+        assert "dummy warning log" in warn_err
+
+    # 3) Explicit Application.log_level="WARNING" in cli_config suppresses INFO
+    con, buf = _make_interactive_console(width=100)
+    tool_cfg = DummyCliTool()
+    tool_cfg.cli_config = Config({"Application": {"log_level": "WARNING"}})
+    state = install_tool_cli(tool_cfg, show_banner=False, console=con)
+    try:
+        tool_cfg.log.info("info suppressed")
+        tool_cfg.log.warning("warning shown")
+    finally:
+        restore_tool_cli(state)
+    cfg_out = buf.getvalue()
+    assert "info suppressed" not in cfg_out
+    assert "warning shown" in cfg_out
+
+    # 4) Explicit CTLEARN_LOG_LEVEL=WARNING suppresses INFO while keeping WARNING
+    monkeypatch.setenv("CTLEARN_LOG_LEVEL", "WARNING")
+    capsys.readouterr()
+    assert run_tool(DummyCliTool(), argv=["--no-banner"], cwd=tmp_path) == 0
+    env_warn_err = capsys.readouterr().err
+    assert "dummy milestone log" not in env_warn_err
+    assert "dummy warning log" in env_warn_err
+    monkeypatch.delenv("CTLEARN_LOG_LEVEL")
+
+    # 5) Explicit --debug enables DEBUG logs
+    capsys.readouterr()
+    assert run_tool(DummyCliTool(), argv=["--no-banner", "--debug"], cwd=tmp_path) == 0
+    debug_err = capsys.readouterr().err
+    assert "dummy debug log" in debug_err
+    assert "dummy milestone log" in debug_err
+
+    # 6) -q and --quiet silence console output, while --log-file still records INFO
+    for qflag in ("-q", "--quiet"):
+        log_file = tmp_path / f"tool_{qflag.strip('-')}.log"
+        capsys.readouterr()
+        assert (
+            run_tool(
+                DummyCliTool(),
+                argv=[qflag, f"--log-file={log_file}"],
+                cwd=tmp_path,
+            )
+            == 0
+        )
+        q_err = capsys.readouterr().err
+        assert "dummy milestone log" not in q_err
+        assert "dummy warning log" not in q_err
+        assert DEFAULT_TITLE not in q_err
+        assert "dummy milestone log" in log_file.read_text()
+
+    # 7) CTLEARN_QUIET=1 suppresses INFO, and --no-quiet restores INFO + banner
+    monkeypatch.setenv("CTLEARN_QUIET", "1")
+    capsys.readouterr()
+    assert run_tool(DummyCliTool(), argv=[], cwd=tmp_path) == 0
+    env_quiet_err = capsys.readouterr().err
+    assert "dummy milestone log" not in env_quiet_err
+    assert DEFAULT_TITLE not in env_quiet_err
+
+    BannerManager().reset()
+    capsys.readouterr()
+    assert run_tool(DummyCliTool(), argv=["--no-quiet"], cwd=tmp_path) == 0
+    no_quiet_err = capsys.readouterr().err
+    assert "dummy milestone log" in no_quiet_err
+    assert DEFAULT_TITLE in no_quiet_err
+
+
+def test_help_has_single_quiet_option_and_does_not_crash(capsys):
+    from ctlearn.tools.keras.train_model import TrainCTLearnKerasModel
+    from ctlearn.tools.predict_mono_model import MonoPredictCTLearnModel
+    from ctlearn.tools.predict_stereo_model import StereoPredictCTLearnModel
+    from ctlearn.tools.pytorch.train_model import TrainCTLearnPyTorchModel
+
+    for tool_cls in (
+        DummyCliTool,
+        TrainCTLearnKerasModel,
+        TrainCTLearnPyTorchModel,
+        MonoPredictCTLearnModel,
+        StereoPredictCTLearnModel,
+        LST1PredictionTool,
+    ):
+        capsys.readouterr()
+        with pytest.raises(SystemExit) as help_exc:
+            run_cli(tool_cls, argv=["--help"])
+        assert help_exc.value.code == 0
+        help_out = capsys.readouterr().out
+        assert help_out.count("--quiet") == 1, tool_cls.__name__
+        assert help_out.count("--no-quiet") == 1, tool_cls.__name__
+        assert "-q, --quiet" in help_out
+        assert "Disable console logging." not in help_out
+
+
+def test_no_banner_printed_on_failed_setup(monkeypatch, tmp_path, capsys):
+    from ctlearn.tools.pytorch.train_model import TrainCTLearnPyTorchModel
+
+    monkeypatch.delenv("CTLEARN_QUIET", raising=False)
+    monkeypatch.chdir(tmp_path)
+    con, buf = _make_interactive_console(width=100)
+
+    # 1) DummyCliTool failing in setup() prints error panel WITHOUT banner
+    BannerManager().reset()
+    capsys.readouterr()
+    with pytest.raises(SystemExit) as setup_exc:
+        run_cli(
+            DummyCliTool,
+            argv=["--DummyCliTool.fail_in_setup=True"],
+            console=con,
+        )
+    assert setup_exc.value.code == 2
+    assert DEFAULT_TITLE not in capsys.readouterr().err
+    assert "ToolConfigurationError" in buf.getvalue()
+    assert DEFAULT_TITLE not in buf.getvalue()
+    assert "====^====" not in buf.getvalue()
+
+    # 2) TrainCTLearnPyTorchModel failing in setup() prints error panel WITHOUT banner
+    sig_dir = tmp_path / "sig"
+    sig_dir.mkdir()
+    existing_out = tmp_path / "out"
+    existing_out.mkdir()
+    buf.truncate(0)
+    buf.seek(0)
+    BannerManager().reset()
+    capsys.readouterr()
+    with pytest.raises(SystemExit) as train_exc:
+        run_cli(
+            TrainCTLearnPyTorchModel,
+            argv=[
+                f"--signal={sig_dir}",
+                f"--output={existing_out}",
+                "--reco=energy",
+            ],
+            console=con,
+        )
+    assert train_exc.value.code == 2
+    assert DEFAULT_TITLE not in capsys.readouterr().err
+    assert "ToolConfigurationError" in buf.getvalue()
+    assert "already exists" in buf.getvalue()
+    assert DEFAULT_TITLE not in buf.getvalue()
+
+    # 3) Valid run after setup() succeeds DOES print the banner before start()
+    BannerManager().reset()
+    capsys.readouterr()
+    with pytest.raises(SystemExit) as ok_exc:
+        run_cli(DummyCliTool, argv=[], console=con)
+    assert ok_exc.value.code == 0
+    ok_err = capsys.readouterr().err
+    assert DEFAULT_TITLE in ok_err
+    assert "dummy milestone log" in ok_err
+    assert ok_err.index(DEFAULT_TITLE) < ok_err.index("dummy milestone log")
 
 
 def test_tool_cli_flags_no_quiet_overrides_env(monkeypatch, tmp_path):

@@ -19,6 +19,7 @@ handlers or emit banners to stdout protocol file descriptors.
 
 from __future__ import annotations
 
+import functools
 import logging
 import multiprocessing
 import os
@@ -26,10 +27,11 @@ import sys
 import traceback
 import warnings
 from dataclasses import dataclass, field
-from typing import Any, Self
+from typing import Any, NoReturn, Self
 
+from ctapipe.core.provenance import Provenance
 from ctapipe.core.tool import Tool, ToolConfigurationError
-from ctapipe.core.traits import TraitError
+from ctapipe.core.traits import TraitError, flag
 from rich.console import Console
 from rich.logging import RichHandler
 from rich.panel import Panel
@@ -162,20 +164,40 @@ def _env_truthy(name: str) -> bool:
     return os.environ.get(name, "").strip().lower() in _TRUE
 
 
+def _is_debug_level_value(raw: str) -> bool:
+    """Return True if ``raw`` parses to ``DEBUG`` or a lower numeric level."""
+    text = raw.strip()
+    if not text:
+        return False
+    try:
+        return _parse_log_level(text, "log_level") <= logging.DEBUG
+    except ValueError:
+        return False
+
+
+def _is_log_level_option(option: str) -> bool:
+    """Return True if ``option`` sets ``log_level`` via CLI alias or trait flag."""
+    return option == "--log-level" or (
+        option.startswith("--") and option.endswith(".log_level")
+    )
+
+
 def _argv_requests_debug(argv: list[str] | None) -> bool:
-    """Check CLI arguments for ``-v``, ``--verbose``, or ``--log-level=DEBUG``."""
+    """Check CLI arguments for debug flags or ``DEBUG``/``10`` log levels."""
     args = sys.argv[1:] if argv is None else argv
     for index, token in enumerate(args):
-        if token in {"-v", "--verbose"}:
+        if token == "--":
+            break
+        if token in {"-v", "--verbose", "--debug"}:
             return True
-        if token.startswith("--log-level="):
-            _, _, val = token.partition("=")
-            if val.strip().upper() == "DEBUG":
+        if "=" in token:
+            option, _, val = token.partition("=")
+            if _is_log_level_option(option) and _is_debug_level_value(val):
                 return True
-        if (
-            token == "--log-level"
+        elif (
+            _is_log_level_option(token)
             and index + 1 < len(args)
-            and args[index + 1].strip().upper() == "DEBUG"
+            and _is_debug_level_value(args[index + 1])
         ):
             return True
     return False
@@ -276,6 +298,9 @@ class ToolCliState:
         default_factory=list
     )
     installed: bool = True
+    tool: Any = None
+    had_instance_start: bool = False
+    orig_start: Any = None
 
 
 class _ToolCliRestorer:
@@ -291,16 +316,49 @@ class _ToolCliRestorer:
         restore_tool_cli(self._state)
 
 
+def cli_flags(tool_cls_name: str) -> dict[Any, Any]:
+    """
+    Return standard CTLearn quiet and banner CLI flags for a ``Tool`` class.
+
+    Overrides ``ctapipe.core.Tool``'s ``('q', 'quiet')`` flag in place to
+    avoid duplicate ``--quiet`` entries in ``--help``, while preserving ``-q``,
+    ``--quiet``, and ``--no-quiet`` on ``Tool.quiet``.
+    """
+    return {
+        ("q", "quiet"): (
+            {"Tool": {"quiet": True}},
+            "Suppress banner, live progress bars, and console output",
+        ),
+        "no-quiet": (
+            {"Tool": {"quiet": False}},
+            "Enable banner, live progress bars, and console output",
+        ),
+        **flag(
+            "banner",
+            f"{tool_cls_name}.show_banner",
+            "Display the CTLearn CLI banner",
+            "Hide the CTLearn CLI banner",
+        ),
+    }
+
+
+def _configured_trait_value(tool: Any, trait_name: str) -> tuple[bool, Any]:
+    """Return ``(True, value)`` if ``trait_name`` was explicitly set in config."""
+    for attr in ("cli_config", "config"):
+        cfg = getattr(tool, attr, None)
+        if not cfg:
+            continue
+        for cls in type(tool).__mro__:
+            cls_cfg = cfg.get(cls.__name__)
+            if isinstance(cls_cfg, dict) and trait_name in cls_cfg:
+                return True, cls_cfg[trait_name]
+    return False, None
+
+
 def _trait_explicitly_configured(tool: Any, trait_name: str) -> bool:
-    """Return True if ``trait_name`` was explicitly set in ``tool.config``."""
-    config = getattr(tool, "config", None)
-    if not config:
-        return False
-    for cls in type(tool).__mro__:
-        cls_cfg = config.get(cls.__name__)
-        if isinstance(cls_cfg, dict) and trait_name in cls_cfg:
-            return True
-    return False
+    """Return True if ``trait_name`` was explicitly set in ``tool.cli_config`` or ``tool.config``."""
+    configured, _ = _configured_trait_value(tool, trait_name)
+    return configured
 
 
 def _is_console_stream_handler(handler: logging.Handler) -> bool:
@@ -327,6 +385,7 @@ def install_tool_cli(
     quiet: bool | None = None,
     show_banner: bool | None = None,
     console: Console | None = None,
+    defer_banner: bool = True,
 ) -> ToolCliState:
     """
     Install Rich logging and banner handling onto a ``ctapipe.core.Tool``.
@@ -334,9 +393,10 @@ def install_tool_cli(
     Replaces ctapipe's plain console ``StreamHandler`` with a single
     :class:`~rich.logging.RichHandler` (preserving any ``FileHandler`` and
     custom warning handlers), applies ``CTLEARN_QUIET`` / ``CTLEARN_LOG_LEVEL``,
-    prints the banner once when appropriate, and registers automatic cleanup
-    on ``tool`` so repeated ``Tool.run()`` calls in persistent workers never
-    leak logging handlers.
+    defers banner printing until ``tool.start()`` when ``defer_banner=True``
+    so failed ``setup()`` validation does not emit a banner, and registers
+    automatic cleanup on ``tool`` so repeated ``Tool.run()`` calls in
+    persistent workers never leak logging handlers.
     """
     existing_state = getattr(tool, "_cli_state", None)
     if isinstance(existing_state, ToolCliState) and existing_state.installed:
@@ -347,22 +407,35 @@ def install_tool_cli(
     if quiet is not None:
         quiet_override: bool | None = bool(quiet)
     else:
+        quiet_configured, configured_quiet = _configured_trait_value(tool, "quiet")
         tool_quiet = getattr(tool, "quiet", None)
         if tool_quiet is True:
             quiet_override = True
-        elif tool_quiet is False and _trait_explicitly_configured(tool, "quiet"):
-            quiet_override = False
+        elif quiet_configured:
+            quiet_override = (
+                bool(configured_quiet)
+                if configured_quiet is not None
+                else (bool(tool_quiet) if tool_quiet is not None else None)
+            )
         else:
             quiet_override = None
 
     effective_quiet = is_quiet(override=quiet_override)
-    console_silent = getattr(tool, "quiet", None) is True
+    console_silent = getattr(tool, "quiet", None) is True or quiet_override is True
 
-    if _trait_explicitly_configured(tool, "log_level"):
-        raw_level: int | str = getattr(tool, "log_level", DEFAULT_LOG_LEVEL)
+    log_level_configured, configured_level = _configured_trait_value(tool, "log_level")
+    if log_level_configured:
+        raw_level: int | str = (
+            configured_level
+            if configured_level is not None
+            else getattr(tool, "log_level", DEFAULT_LOG_LEVEL)
+        )
     else:
         env_level = os.environ.get("CTLEARN_LOG_LEVEL", "").strip()
-        raw_level = env_level or getattr(tool, "log_level", DEFAULT_LOG_LEVEL)
+        if env_level:
+            raw_level = env_level
+        else:
+            raw_level = logging.WARNING if effective_quiet else DEFAULT_LOG_LEVEL
     effective_level = _parse_log_level(raw_level, "log_level")
 
     suppress_framework_noise(debug=(effective_level <= logging.DEBUG))
@@ -421,7 +494,21 @@ def install_tool_cli(
         getattr(tool, "show_banner", True) if show_banner is None else bool(show_banner)
     )
     if should_show_banner and not effective_quiet:
-        print_banner(console=target_console)
+        if defer_banner and callable(getattr(tool, "start", None)):
+            orig_start = tool.start
+            state.tool = tool
+            state.had_instance_start = "start" in getattr(tool, "__dict__", {})
+            state.orig_start = orig_start
+
+            @functools.wraps(orig_start)
+            def _start_with_banner(*args: Any, **kwargs: Any) -> Any:
+                if not is_quiet():
+                    print_banner(console=target_console)
+                return orig_start(*args, **kwargs)
+
+            tool.start = _start_with_banner
+        else:
+            print_banner(console=target_console)
 
     return state
 
@@ -437,6 +524,12 @@ def restore_tool_cli(state: ToolCliState | None) -> None:
     state.installed = False
     global _quiet
     _quiet = state.previous_quiet
+
+    if state.tool is not None and state.orig_start is not None:
+        if state.had_instance_start:
+            state.tool.start = state.orig_start
+        elif hasattr(state.tool, "__dict__"):
+            state.tool.__dict__.pop("start", None)
 
     for logger, handler in state.added_handlers:
         if handler in logger.handlers:
@@ -506,6 +599,48 @@ class _SuppressToolRunErrorFilter(logging.Filter):
         )
 
 
+def _finalize_error_provenance(
+    tool: Tool,
+    *,
+    prior_activity: Any,
+    status: str,
+    exit_code: int,
+) -> None:
+    """Finish any open provenance activity for ``tool`` and write the log."""
+    prov = Provenance()
+    unclosed = False
+    while (
+        prov.current_activity is not None
+        and prov.current_activity is not prior_activity
+    ):
+        unclosed = True
+        current = prov.current_activity
+        prov.finish_activity(
+            activity_name=current.name,
+            status=status,
+            exit_code=exit_code,
+        )
+    if unclosed and not {"-h", "--help", "--help-all"}.intersection(
+        getattr(tool, "argv", ())
+    ):
+        tool.write_provenance()
+
+
+def _report_and_exit(
+    exc: BaseException,
+    *,
+    exit_code: int,
+    debug: bool,
+    console: Console,
+) -> NoReturn:
+    """Print traceback (in debug mode) or Rich error panel, then exit."""
+    if debug:
+        traceback.print_exc(file=console.file)
+    else:
+        format_cli_error(exc, console=console)
+    raise SystemExit(exit_code) from exc
+
+
 def run_cli(
     tool_cls: type[Tool],
     argv: list[str] | None = None,
@@ -516,10 +651,12 @@ def run_cli(
     """
     Execute a ``ctapipe.core.Tool`` CLI entry point with Rich error handling.
 
-    Expected configuration and user-input errors (``ToolConfigurationError``,
-    ``TraitError``, ``OSError``, ``ValueError``) render as compact Rich error
-    panels with exit status ``1`` unless ``DEBUG`` logging or ``raises=True``
-    is active.
+    Follows ``ctapipe.core.Tool.run()`` exit code conventions (``2`` for
+    ``ToolConfigurationError`` / ``TraitError``, ``130`` for
+    ``KeyboardInterrupt``, and ``1`` for ``OSError``, ``ValueError``, and
+    unexpected exceptions) while finalizing any open ``Provenance`` activity
+    before exiting. Errors render as compact Rich panels unless ``DEBUG``
+    logging or ``raises=True`` is active.
     """
     target_console = console if console is not None else default_console
     debug = is_debug_mode(argv)
@@ -538,16 +675,69 @@ def run_cli(
         for logger in filter_loggers:
             logger.addFilter(error_filter)
 
+    prov = Provenance()
+    prior_activity = prov.current_activity
+    had_instance_write_prov = "write_provenance" in tool.__dict__
+    orig_write_provenance = tool.write_provenance
+
+    def _guarded_write_provenance() -> None:
+        current = prov.current_activity
+        if (
+            current is not None
+            and current is not prior_activity
+            and current.name == tool.name
+        ):
+            # Tool.run(raises=True) writes provenance in its finally block
+            # before finish_activity(), which leaves `[]` on disk.
+            return
+        orig_write_provenance()
+
+    tool.write_provenance = _guarded_write_provenance
+
     try:
-        tool.run(argv=argv, raises=True)
-    except (ToolConfigurationError, TraitError, OSError, ValueError) as exc:
+        try:
+            tool.run(argv=argv, raises=True)
+        finally:
+            if had_instance_write_prov:
+                tool.write_provenance = orig_write_provenance
+            else:
+                tool.__dict__.pop("write_provenance", None)
+    except (ToolConfigurationError, TraitError) as exc:
+        _finalize_error_provenance(
+            tool, prior_activity=prior_activity, status="error", exit_code=2
+        )
         if raises:
             raise
-        if debug:
-            traceback.print_exc(file=target_console.file)
-            raise SystemExit(1) from exc
-        format_cli_error(exc, console=target_console)
-        raise SystemExit(1) from exc
+        _report_and_exit(exc, exit_code=2, debug=debug, console=target_console)
+    except KeyboardInterrupt as exc:
+        _finalize_error_provenance(
+            tool, prior_activity=prior_activity, status="interrupted", exit_code=130
+        )
+        if raises:
+            raise
+        raise SystemExit(130) from exc
+    except SystemExit as exc:
+        code = exc.code
+        if code is None or code == 0:
+            raise
+        exit_code = code if isinstance(code, int) and not isinstance(code, bool) else 1
+        _finalize_error_provenance(
+            tool, prior_activity=prior_activity, status="error", exit_code=exit_code
+        )
+        raise
+    except Exception as exc:
+        raw_code = getattr(exc, "exit_code", 1)
+        exit_code = (
+            raw_code
+            if isinstance(raw_code, int) and not isinstance(raw_code, bool)
+            else 1
+        )
+        _finalize_error_provenance(
+            tool, prior_activity=prior_activity, status="error", exit_code=exit_code
+        )
+        if raises:
+            raise
+        _report_and_exit(exc, exit_code=exit_code, debug=debug, console=target_console)
     finally:
         if error_filter is not None:
             for logger in filter_loggers:

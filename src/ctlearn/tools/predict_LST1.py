@@ -55,6 +55,7 @@ from dl1_data_handler.io.reader.image import get_unmapped_image
 
 from ctlearn import __version__ as ctlearn_version
 from ctlearn.cli import (
+    cli_flags,
     install_tool_cli,
     prediction_progress,
     print_summary_panel,
@@ -251,12 +252,6 @@ class LST1PredictionTool(Tool):
 
     overwrite = Bool(help="Overwrite output file if it exists").tag(config=True)
 
-    quiet = Bool(
-        default_value=None,
-        allow_none=True,
-        help="Suppress terminal banner, live progress bars, and console output.",
-    ).tag(config=True)
-
     show_banner = Bool(
         default_value=True,
         allow_none=False,
@@ -297,18 +292,7 @@ class LST1PredictionTool(Tool):
             "Include dl2 subarray-event-wise data in the output file",
             "Exclude dl2 subarray-event-wise data in the output file",
         ),
-        **flag(
-            "quiet",
-            "LST1PredictionTool.quiet",
-            "Suppress banner, live progress bars, and console output",
-            "Enable banner, live progress bars, and console output",
-        ),
-        **flag(
-            "banner",
-            "LST1PredictionTool.show_banner",
-            "Display the CTLearn CLI banner",
-            "Hide the CTLearn CLI banner",
-        ),
+        **cli_flags("LST1PredictionTool"),
     }
 
     classes = classes_with_traits(ImageMapper)
@@ -321,9 +305,7 @@ class LST1PredictionTool(Tool):
         sets up the configuration dictionary, configures the output file, and prepares the DataReader
         to ensure everything is ready before the core processing begins.
         """
-        self._cli_state = install_tool_cli(
-            self, quiet=self.quiet, show_banner=self.show_banner
-        )
+        self._cli_state = install_tool_cli(self, show_banner=self.show_banner)
         self._cli_start_time = perf_counter()
         self.log.info("ctlearn version %s", ctlearn_version)
         # Validate the prefixes trait dictionary

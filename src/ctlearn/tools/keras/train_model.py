@@ -17,7 +17,7 @@ from ctlearn.cli import (
 )
 
 # Silence TF/Abseil C++ startup chatter before importing TensorFlow or Keras.
-suppress_framework_noise(debug=is_debug_mode([]))
+suppress_framework_noise(debug=is_debug_mode(None))
 
 import keras  # noqa: E402
 import tensorflow as tf  # noqa: E402

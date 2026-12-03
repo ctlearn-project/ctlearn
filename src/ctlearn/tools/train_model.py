@@ -23,12 +23,11 @@ from ctapipe.core.traits import (
     Path,
     Unicode,
     classes_with_traits,
-    flag,
 )
 from dl1_data_handler.io.reader.base import DLDataReader
 
 from ctlearn import __version__ as ctlearn_version
-from ctlearn.cli import install_tool_cli, restore_tool_cli
+from ctlearn.cli import cli_flags, install_tool_cli, restore_tool_cli
 from ctlearn.core.model import CTLearnModel
 from ctlearn.tools.utils import validate_trait_dict
 
@@ -230,12 +229,6 @@ class TrainCTLearnModel(Tool):
         ),
     ).tag(config=True)
 
-    quiet = Bool(
-        default_value=None,
-        allow_none=True,
-        help="Suppress terminal banner, live progress bars, and console output.",
-    ).tag(config=True)
-
     show_banner = Bool(
         default_value=True,
         allow_none=False,
@@ -259,18 +252,7 @@ class TrainCTLearnModel(Tool):
     }
 
     flags = {
-        **flag(
-            "quiet",
-            "TrainCTLearnModel.quiet",
-            "Suppress banner, live progress bars, and console output",
-            "Enable banner, live progress bars, and console output",
-        ),
-        **flag(
-            "banner",
-            "TrainCTLearnModel.show_banner",
-            "Display the CTLearn CLI banner",
-            "Hide the CTLearn CLI banner",
-        ),
+        **cli_flags("TrainCTLearnModel"),
     }
 
     classes = classes_with_traits(CTLearnModel) + classes_with_traits(DLDataReader)
@@ -283,9 +265,7 @@ class TrainCTLearnModel(Tool):
         sets up the configuration dictionary, configures the output file, and prepares the DataReader
         to ensure everything is ready before the core processing begins.
         """
-        self._cli_state = install_tool_cli(
-            self, quiet=self.quiet, show_banner=self.show_banner
-        )
+        self._cli_state = install_tool_cli(self, show_banner=self.show_banner)
         self.log.info("ctlearn version %s", ctlearn_version)
         for option, path in (
             ("--tensorboard-train-log", self.tensorboard_train_log_path),
@@ -453,6 +433,9 @@ class TrainCTLearnModel(Tool):
 
     def write_provenance(self):
         """Write the provenance log and a second one in the output directory."""
+        if not self.is_setup or self.output_dir is None:
+            super().write_provenance()
+            return
         provenance_log = self.provenance_log
         destination = self.output_dir / provenance_log.name
         try:

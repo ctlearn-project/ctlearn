@@ -77,6 +77,7 @@ from dl1_data_handler.io.reader.base import (
 from ctlearn import __version__ as ctlearn_version
 from ctlearn import get_repository_url
 from ctlearn.cli import (
+    cli_flags,
     install_tool_cli,
     prediction_progress,
     print_summary_panel,
@@ -332,12 +333,6 @@ class PredictCTLearnModel(Tool):
         help="Output path to save the dl2 prediction results",
     ).tag(config=True)
 
-    quiet = Bool(
-        default_value=None,
-        allow_none=True,
-        help="Suppress terminal banner, live progress bars, and console output.",
-    ).tag(config=True)
-
     show_banner = Bool(
         default_value=True,
         allow_none=False,
@@ -417,18 +412,7 @@ class PredictCTLearnModel(Tool):
             "Include true images",
             "Exclude true images",
         ),
-        **flag(
-            "quiet",
-            "PredictCTLearnModel.quiet",
-            "Suppress banner, live progress bars, and console output",
-            "Enable banner, live progress bars, and console output",
-        ),
-        **flag(
-            "banner",
-            "PredictCTLearnModel.show_banner",
-            "Display the CTLearn CLI banner",
-            "Hide the CTLearn CLI banner",
-        ),
+        **cli_flags("PredictCTLearnModel"),
     }
 
     classes = classes_with_traits(DLDataReader)
@@ -441,9 +425,7 @@ class PredictCTLearnModel(Tool):
         sets up the configuration dictionary, configures the output file, and prepares the DataReader
         to ensure everything is ready before the core processing begins.
         """
-        self._cli_state = install_tool_cli(
-            self, quiet=self.quiet, show_banner=self.show_banner
-        )
+        self._cli_state = install_tool_cli(self, show_banner=self.show_banner)
         self._predict_start_time = time.perf_counter()
         self.activity_start_time = Time.now()
         self.log.info("ctlearn version %s", ctlearn_version)
