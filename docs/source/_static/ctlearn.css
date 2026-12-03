@@ -1,3 +1,11 @@
+img[src*="ctlearn_logo_transparent.png"] {
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.38)) drop-shadow(0 0 5px rgba(0, 0, 0, 0.22));
+}
+
+html[data-theme="dark"] img[src*="ctlearn_logo_transparent.png"] {
+  filter: drop-shadow(0 0 1.5px rgba(255, 255, 255, 0.9)) drop-shadow(0 0 4px rgba(255, 255, 255, 0.35));
+}
+
 .version-switcher__container a[data-version-name*="stable"] {
   background-color: #E9F6EC;
   color: #28A745;
