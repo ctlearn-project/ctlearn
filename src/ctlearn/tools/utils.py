@@ -60,7 +60,7 @@ def get_lst1_subarray_description(focal_length_choice=FocalLengthKind.EFFECTIVE)
         Subarray description of the LST-1 telescope.
     """
     with as_file(files("ctlearn") / "resources/LST-1_SubarrayDescription.h5") as path:
-        Provenance().add_input_file(path, role="SubarrayDescription")
+        Provenance().add_input_file(path, role="SubarrayDescription", add_meta=False)
         return SubarrayDescription.from_hdf(
             path, focal_length_choice=focal_length_choice
         )

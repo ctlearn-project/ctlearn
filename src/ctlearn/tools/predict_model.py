@@ -8,6 +8,7 @@ __all__ = [
 
 import atexit
 import contextlib
+import os
 import uuid
 
 import numpy as np
@@ -21,9 +22,14 @@ from astropy.table import (
     vstack,
 )
 from astropy.time import Time
-from ctao_datamodel.models.dataproducts import Software
+from ctao_datamodel.models.dataproducts import (
+    Activity,
+    ObservatoryProcess,
+    ProcessingSublevel,
+    Software,
+)
 from ctapipe.coordinates import CameraFrame, NominalFrame
-from ctapipe.core import Tool
+from ctapipe.core import Provenance, Tool
 from ctapipe.core.tool import ToolConfigurationError
 from ctapipe.core.traits import (
     Bool,
@@ -52,7 +58,14 @@ from ctapipe.io.hdf5dataformat import (
     DL1_TEL_PARAMETERS_GROUP,
     DL1_TEL_POINTING_GROUP,
     DL1_TEL_TRIGGER_TABLE,
+    DL2_SUBARRAY_ENERGY_GROUP,
+    DL2_SUBARRAY_GEOMETRY_GROUP,
     DL2_SUBARRAY_GROUP,
+    DL2_SUBARRAY_PARTICLETYPE_GROUP,
+    DL2_TEL_ENERGY_GROUP,
+    DL2_TEL_GEOMETRY_GROUP,
+    DL2_TEL_GROUP,
+    DL2_TEL_PARTICLETYPE_GROUP,
     FIXED_POINTING_GROUP,
     R0_TEL_GROUP,
     R1_TEL_GROUP,
@@ -104,13 +117,29 @@ TEL_ITER_GROUPS = [
     SIMULATION_PARAMETERS_GROUP,
 ]
 DATALEVEL_TO_GROUP = {
-    DataLevel.R0: R0_TEL_GROUP,
-    DataLevel.R1: R1_TEL_GROUP,
-    DataLevel.DL1_IMAGES: DL1_TEL_IMAGES_GROUP,
-    DataLevel.DL1_PARAMETERS: DL1_TEL_PARAMETERS_GROUP,
-    DataLevel.DL1_MUON: DL1_TEL_MUON_GROUP,
-    DataLevel.DL2: DL2_SUBARRAY_GROUP,
+    DataLevel.R0: (R0_TEL_GROUP,),
+    DataLevel.R1: (R1_TEL_GROUP,),
+    DataLevel.DL1_IMAGES: (DL1_TEL_IMAGES_GROUP,),
+    DataLevel.DL1_PARAMETERS: (DL1_TEL_PARAMETERS_GROUP,),
+    DataLevel.DL1_MUON: (DL1_TEL_MUON_GROUP,),
+    DataLevel.DL2: (DL2_SUBARRAY_GROUP, DL2_TEL_GROUP),
 }
+SUBLEVEL_TO_GROUPS = (
+    (ProcessingSublevel.IMAGES, (DL1_TEL_IMAGES_GROUP,)),
+    (ProcessingSublevel.PARAMETERS, (DL1_TEL_PARAMETERS_GROUP,)),
+    (
+        ProcessingSublevel.GEOMETRY,
+        (DL2_SUBARRAY_GEOMETRY_GROUP, DL2_TEL_GEOMETRY_GROUP),
+    ),
+    (
+        ProcessingSublevel.ENERGY,
+        (DL2_SUBARRAY_ENERGY_GROUP, DL2_TEL_ENERGY_GROUP),
+    ),
+    (
+        ProcessingSublevel.GAMMANESS,
+        (DL2_SUBARRAY_PARTICLETYPE_GROUP, DL2_TEL_PARTICLETYPE_GROUP),
+    ),
+)
 
 
 class PredictCTLearnModel(Tool):
@@ -446,6 +475,9 @@ class PredictCTLearnModel(Tool):
         self.framework_type, self.num_devices, self.strategy, self.device = (
             setup_framework(model_paths)
         )
+        for model_path in model_paths:
+            if model_path is not None:
+                Provenance().add_input_file(model_path, role="Model", add_meta=False)
         self.log.info("Framework selected: %s", self.framework_type.value)
         if self.framework_type == FrameworkType.KERAS:
             atexit.register(self.strategy._extended._collective_ops._lock.locked)  # type: ignore
@@ -504,9 +536,18 @@ class PredictCTLearnModel(Tool):
 
     def _overwrite_meta(self):
         """Overwrite CTAO metadata in the output file."""
+        activity_start_time = getattr(self, "activity_start_time", None) or Time.now()
         ctao_metadata = read_ctao_metadata(self.output_path)
         with tables.open_file(self.output_path, mode="r+") as h5_file:
             # Update CTA Activity metadata
+            if ctao_metadata.activity is None:
+                ctao_metadata.activity = Activity(
+                    process=ObservatoryProcess.DATA_PROCESSING,
+                    name=self.name,
+                    id=uuid.uuid4(),
+                    start=activity_start_time,
+                    configuration_id="",
+                )
             ctao_metadata.activity.id = uuid.uuid4()
             ctao_metadata.activity.name = self.name
             ctao_metadata.activity.software = Software(
@@ -514,33 +555,68 @@ class PredictCTLearnModel(Tool):
                 version=ctlearn_version,
                 url=get_repository_url(),
             )
-            ctao_metadata.activity.start = self.activity_start_time
+            ctao_metadata.activity.start = activity_start_time
             ctao_metadata.activity.end = Time.now()
             # Update CTA Product metadata
             ctao_metadata.data.level = to_ctao_data_level(
                 self._get_data_levels(h5_file)
             )
-            ctao_metadata.creation_time = self.activity_start_time
+            ctao_metadata.instance.sublevel_id = self._get_processing_sublevel(
+                h5_file, ctao_metadata.instance.sublevel_id
+            )
+            ctao_metadata.creation_time = activity_start_time
             ctao_metadata.instance.id = uuid.uuid4()
             write_product_metadata_hdf5(
                 product=ctao_metadata,
                 h5file=h5_file,
                 remove_legacy=True,
             )
+        self._register_output_provenance()
+
+    def _register_output_provenance(self):
+        """Register the finalized DL2 output file in ctapipe Provenance."""
+        activity = Provenance().current_activity
+        if activity is not None and activity.output is not None:
+            # Drop the pre-DL2 output entry written by HDF5Merger during setup()
+            # so provenance records only the finalized DL2 metadata.
+            resolved_output = os.path.abspath(self.output_path)
+            activity.output[:] = [
+                entry
+                for entry in activity.output
+                if not (
+                    entry.get("url") == resolved_output and entry.get("role") is None
+                )
+            ]
+        Provenance().add_output_file(self.output_path, role="DL2/Event")
 
     def _get_data_levels(self, h5file) -> list[DataLevel]:
         """Get the data levels present in the HDF5 file."""
         data_levels = sorted(
             (
                 level
-                for level, group in DATALEVEL_TO_GROUP.items()
-                if hasattr(h5file.root, group)
+                for level, groups in DATALEVEL_TO_GROUP.items()
+                if any(group in h5file for group in groups)
             ),
             key=lambda level: level.value,
         )
         if not data_levels:
             raise ValueError(f"No data levels found in output file {self.output_path}")
         return data_levels
+
+    def _get_processing_sublevel(
+        self, h5file, base_sublevel: ProcessingSublevel | None = None
+    ) -> ProcessingSublevel | None:
+        """Get the CTAO processing sublevel flags present in the HDF5 file."""
+        sublevel = base_sublevel or ProcessingSublevel(0)
+        sublevel &= ~(
+            ProcessingSublevel.GEOMETRY
+            | ProcessingSublevel.ENERGY
+            | ProcessingSublevel.GAMMANESS
+        )
+        for sublevel_flag, groups in SUBLEVEL_TO_GROUPS:
+            if any(group in h5file for group in groups):
+                sublevel |= sublevel_flag
+        return sublevel or None
 
     def _ensure_subarray_consistency(self):
         """

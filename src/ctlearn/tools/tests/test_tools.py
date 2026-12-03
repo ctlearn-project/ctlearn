@@ -290,3 +290,211 @@ def test_predict_with_keras_model_uses_strategy_scope_and_last_batch_only(
     assert feature_vectors is None
     assert "type" in predict_data.colnames
     assert len(predict_data) == 3
+
+
+def test_predict_model_setup_registers_configured_models_in_provenance(
+    monkeypatch, tmp_path
+):
+    import os
+    import warnings
+    from types import SimpleNamespace
+
+    from ctapipe.core import Provenance
+    from ctapipe.core.provenance import MissingReferenceMetadata
+
+    import ctlearn.tools.predict_model as predict_model_mod
+    from ctlearn.tools.predict_mono_model import MonoPredictCTLearnModel
+
+    input_url = tmp_path / "input.dl1.h5"
+    input_url.touch()
+    type_model = tmp_path / "type.pth"
+    type_model.touch()
+    energy_model = tmp_path / "energy.pth"
+    energy_model.touch()
+
+    class DummyMerger:
+        def __init__(self, output_path, **kwargs):
+            self.output_path = output_path
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc_val, exc_tb):
+            return False
+
+        def __call__(self, path):
+            pass
+
+    monkeypatch.setattr(predict_model_mod, "HDF5Merger", DummyMerger)
+    monkeypatch.setattr(
+        predict_model_mod.DLDataReader,
+        "from_name",
+        staticmethod(
+            lambda *args, **kwargs: SimpleNamespace(
+                data_format_version="v8.0.0",
+                get_n_events=lambda: 4,
+            )
+        ),
+    )
+
+    tool = MonoPredictCTLearnModel()
+    tool.input_url = input_url
+    tool.output_path = tmp_path / "output.dl2.h5"
+    tool.load_type_model_from = type_model
+    tool.load_energy_model_from = energy_model
+    tool.batch_size = 2
+    monkeypatch.setattr(tool, "_ensure_subarray_consistency", lambda: None)
+
+    Provenance().clear()
+    Provenance().start_activity(tool.name)
+    try:
+        with warnings.catch_warnings(record=True) as recorded:
+            warnings.simplefilter("always", MissingReferenceMetadata)
+            tool.setup()
+
+        assert not [
+            w for w in recorded if issubclass(w.category, MissingReferenceMetadata)
+        ]
+        inputs = Provenance().current_activity.input
+        assert inputs == [
+            {
+                "url": os.path.abspath(type_model),
+                "role": "Model",
+                "reference_meta": None,
+            },
+            {
+                "url": os.path.abspath(energy_model),
+                "role": "Model",
+                "reference_meta": None,
+            },
+        ]
+    finally:
+        Provenance().clear()
+
+
+@pytest.mark.parametrize(
+    ("initial_sublevel", "groups", "expected_sublevel"),
+    [
+        (
+            "PARAMETERS",
+            [
+                "/dl1/event/telescope/parameters",
+                "/dl2/event/subarray/particle_type",
+                "/dl2/event/subarray/energy",
+            ],
+            "PARAMETERS|ENERGY|GAMMANESS",
+        ),
+        (
+            None,
+            [
+                "/dl1/event/telescope/images",
+                "/dl2/event/subarray/geometry",
+            ],
+            "IMAGES|GEOMETRY",
+        ),
+        (
+            "GEOMETRY|GAMMANESS",
+            [
+                "/dl2/event/telescope/energy",
+            ],
+            "ENERGY",
+        ),
+        (
+            "PARAMETERS",
+            [
+                "/dl1/event/telescope/parameters",
+                "/dl2/event/subarray/particle_type",
+                "/dl2/event/subarray/energy",
+                "/dl2/event/subarray/geometry",
+            ],
+            "PARAMETERS|GEOMETRY|ENERGY|GAMMANESS",
+        ),
+    ],
+)
+def test_predict_model_overwrite_meta_updates_sublevel_id_and_output_provenance(
+    tmp_path, initial_sublevel, groups, expected_sublevel
+):
+    import os
+    import uuid
+
+    import ctao_datamodel.models.dataproducts as dp
+    import tables
+    from astropy.time import Time
+    from ctapipe.core import Provenance
+    from ctapipe.io.metadata import read_ctao_metadata, write_product_metadata_hdf5
+
+    from ctlearn.tools.predict_mono_model import MonoPredictCTLearnModel
+
+    def _parse_sublevel(spec):
+        if spec is None:
+            return None
+        flags = dp.ProcessingSublevel(0)
+        for name in spec.split("|"):
+            flags |= dp.ProcessingSublevel[name]
+        return flags
+
+    output_path = tmp_path / "predicted.dl2.h5"
+    initial_flags = _parse_sublevel(initial_sublevel)
+    expected_flags = _parse_sublevel(expected_sublevel)
+
+    product = dp.Product(
+        description="test DL1 product",
+        creation_time=Time("2026-09-21T12:34:56"),
+        data=dp.ProductType(
+            level=dp.DataLevel.DL1,
+            division=dp.DataDivision.EVENT,
+            association=dp.DataAssociation.SUBARRAY,
+            type=dp.DataType.OBSERVATION,
+        ),
+        instance=dp.InstanceIdentifier(
+            id=uuid.uuid4(),
+            obs_id=42,
+            category=dp.DataProcessingCategory.B,
+            sublevel_id=initial_flags,
+        ),
+        curation=dp.Curation(release="test"),
+        model=dp.DataModel(name="ctapipe", version="v8.0.0"),
+        contact=dp.Contact(name="Tester", organization="CTAO", email="t@example.org"),
+        activity=dp.Activity(
+            process=dp.ObservatoryProcess.DATA_PROCESSING,
+            name="ctapipe-merge",
+            id=uuid.uuid4(),
+            start=Time("2026-09-21T12:00:00"),
+            configuration_id="test-config",
+            software=dp.Software(name="ctapipe", version="0.33.0"),
+        ),
+    )
+
+    with tables.open_file(output_path, mode="w") as h5_file:
+        for group_path in groups:
+            parent_path, node_name = group_path.rsplit("/", 1)
+            h5_file.create_group(parent_path, node_name, createparents=True)
+        write_product_metadata_hdf5(product=product, h5file=h5_file)
+
+    tool = MonoPredictCTLearnModel()
+    tool.output_path = output_path
+    tool.activity_start_time = Time("2026-09-21T13:00:00")
+
+    Provenance().clear()
+    Provenance().start_activity(tool.name)
+    try:
+        # Simulate pre-DL2 registration emitted by HDF5Merger during setup().
+        Provenance().add_output_file(str(output_path))
+        tool._overwrite_meta()
+
+        updated_meta = read_ctao_metadata(output_path)
+        assert updated_meta.data.level == dp.DataLevel.DL2
+        assert updated_meta.instance.sublevel_id == expected_flags
+        assert updated_meta.activity.name == tool.name
+        assert updated_meta.activity.software.name == "ctlearn"
+
+        outputs = Provenance().current_activity.output
+        assert len(outputs) == 1
+        assert outputs[0]["url"] == os.path.abspath(output_path)
+        assert outputs[0]["role"] == "DL2/Event"
+        assert outputs[0]["reference_meta"]["data"]["level"] == "DL2"
+        assert outputs[0]["reference_meta"]["instance"]["sublevel_id"] == str(
+            expected_flags
+        )
+    finally:
+        Provenance().clear()
