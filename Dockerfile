@@ -28,4 +28,7 @@ RUN python -m pip install --no-cache-dir /tmp/dist/* \
     && rm -r /tmp/dist
 
 RUN addgroup --system ctlearn && adduser --system --group ctlearn
+ENV HOME=/tmp \
+    NUMBA_CACHE_DIR=/tmp/.numba_cache \
+    MPLCONFIGDIR=/tmp/.mplconfig
 USER ctlearn

@@ -1,15 +1,21 @@
-"""Tests for ``scripts/select_subarray_events.py``."""
+"""Tests for ``ctlearn.tools.select_subarray_events``."""
 
+import json
 import time
+import uuid
+import warnings
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
 import astropy.units as u
+import ctao_datamodel.models.dataproducts as dp
 import numpy as np
 import pytest
 import tables
 from astropy.coordinates import EarthLocation
 from astropy.table import Table
+from astropy.time import Time
+from ctao_datamodel.models.dataproducts import DataLevel, ProcessingSublevel
 from ctapipe.core import ToolConfigurationError, run_tool
 from ctapipe.instrument import (
     CameraDescription,
@@ -19,28 +25,41 @@ from ctapipe.instrument import (
     SubarrayDescription,
     TelescopeDescription,
 )
-from ctapipe.io import metadata as ctapipe_metadata
-from ctapipe.io import read_table, write_table
+from ctapipe.io import TableLoader, read_table, write_table
+from ctapipe.io.datawriter import DATA_MODEL_VERSION
+from ctapipe.io.hdf5dataformat import (
+    DL0_SUBARRAY_TRIGGER_TABLE,
+    DL1_SUBARRAY_TRIGGER_TABLE,
+    DL1_TEL_PARAMETERS_GROUP,
+    OBSERVATION_BLOCK_TABLE,
+)
+from ctapipe.io.metadata import (
+    Contact,
+    Curation,
+    LegacyMetadataWarning,
+    SiteID,
+    read_ctao_metadata,
+    write_product_metadata_hdf5,
+)
+from ctapipe.io.tableloader import IndexNotMatching
+
+from ctlearn.tools.select_subarray_events import SelectSubarrayEvents, main
 
 SCRIPT_PATH = (
     Path(__file__).resolve().parents[4] / "scripts" / "select_subarray_events.py"
 )
-
-
-def _load_select_subarray_module():
-    spec = spec_from_file_location("select_subarray_events", SCRIPT_PATH)
-    module = module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-SelectSubarrayEvents = _load_select_subarray_module().SelectSubarrayEvents
 
 TASK_SPECS = (
     ("particle_type", "CTLearnClassifier", "prediction"),
     ("energy", "CTLearnRegressor", "energy"),
     ("geometry", "CTLearnSkyReconstructor", "alt"),
 )
+
+TASK_SUBLEVELS = {
+    "particle_type": ProcessingSublevel.GAMMANESS,
+    "energy": ProcessingSublevel.ENERGY,
+    "geometry": ProcessingSublevel.GEOMETRY,
+}
 
 
 def _build_test_subarray(tel_ids):
@@ -76,31 +95,97 @@ def _build_test_subarray(tel_ids):
     )
 
 
-def _write_dl2_file(path, tel_ids, task_tables):
-    """Write a synthetic DL2 HDF5 file compatible with SelectSubarrayEvents."""
+def _write_dl2_file(
+    path,
+    tel_ids,
+    task_tables,
+    *,
+    trigger_table_path=DL1_SUBARRAY_TRIGGER_TABLE,
+    trigger_obs_ids=None,
+    trigger_event_ids=None,
+    include_dl1_parameters=False,
+):
+    """Write a synthetic DL2 HDF5 file with CTAO ProductMetadata."""
     subarray = _build_test_subarray(tel_ids)
     subarray.to_hdf(path, overwrite=True)
 
-    ref = ctapipe_metadata.Reference(
-        contact=ctapipe_metadata.Contact(),
-        product=ctapipe_metadata.Product(
-            data_levels=["DL2"], data_association="Subarray"
+    sublevel = ProcessingSublevel(0)
+    if include_dl1_parameters:
+        sublevel |= ProcessingSublevel.PARAMETERS
+    for task in task_tables:
+        if task in TASK_SUBLEVELS:
+            sublevel |= TASK_SUBLEVELS[task]
+
+    now = Time.now()
+    product = dp.Product(
+        description="Synthetic DL2 test product",
+        creation_time=now,
+        data=dp.ProductType(
+            level=DataLevel.DL2,
+            division=dp.DataDivision.EVENT,
+            association=dp.DataAssociation.SUBARRAY,
+            type=dp.DataType.OBSERVATION_SIM,
         ),
-        process=ctapipe_metadata.Process(type_="Simulation"),
-        activity=ctapipe_metadata.Activity(id_="00000000-0000-4000-8000-000000000000"),
-        instrument=ctapipe_metadata.Instrument(site="CTAO-South"),
+        instance=dp.InstanceIdentifier(
+            id=uuid.uuid4(),
+            site_id=SiteID.CTAO_SOUTH,
+            category=dp.DataProcessingCategory.C,
+            sublevel_id=sublevel or None,
+        ),
+        curation=Curation().to_model(),
+        model=dp.DataModel(name="ctapipe", version=DATA_MODEL_VERSION, url=None),
+        contact=Contact().to_model(),
+        activity=dp.Activity(
+            process=dp.ObservatoryProcess.DATA_PROCESSING,
+            name="synthetic-dl2",
+            id=uuid.uuid4(),
+            start=now,
+            end=now,
+            software=dp.Software(
+                name="ctlearn",
+                version="0.12.0",
+                url="https://github.com/ctlearn-project/ctlearn",
+            ),
+            configuration_id="",
+        ),
     )
     with tables.open_file(path, mode="a") as h5f:
-        ctapipe_metadata.write_to_hdf5(ref.to_dict(), h5f)
+        write_product_metadata_hdf5(product, h5f, remove_legacy=True)
 
     first_table = next(iter(task_tables.values()))
-    trigger_table = Table(
-        {
-            "obs_id": np.asarray(first_table["obs_id"][:1], dtype=np.int64),
-            "event_id": np.asarray(first_table["event_id"][:1], dtype=np.int64),
-        }
+    trig_obs = (
+        np.asarray(first_table["obs_id"], dtype=np.int64)
+        if trigger_obs_ids is None
+        else np.asarray(trigger_obs_ids, dtype=np.int64)
     )
-    write_table(trigger_table, path, "/dl1/event/subarray/trigger", overwrite=True)
+    trig_evt = (
+        np.asarray(first_table["event_id"], dtype=np.int64)
+        if trigger_event_ids is None
+        else np.asarray(trigger_event_ids, dtype=np.int64)
+    )
+    if trigger_table_path is not None:
+        trigger_table = Table({"obs_id": trig_obs, "event_id": trig_evt})
+        write_table(trigger_table, path, trigger_table_path, overwrite=True)
+    else:
+        obs_block = Table({"obs_id": np.unique(trig_obs)})
+        write_table(obs_block, path, OBSERVATION_BLOCK_TABLE, overwrite=True)
+
+    if include_dl1_parameters:
+        first_tel = tel_ids[0]
+        dl1_params = Table(
+            {
+                "obs_id": trig_obs,
+                "event_id": trig_evt,
+                "tel_id": np.full(len(trig_obs), first_tel, dtype=np.int16),
+                "hillas_intensity": np.ones(len(trig_obs), dtype=np.float64),
+            }
+        )
+        write_table(
+            dl1_params,
+            path,
+            f"{DL1_TEL_PARAMETERS_GROUP}/tel_{first_tel:03d}",
+            overwrite=True,
+        )
 
     for reco_task, prefix, _ in TASK_SPECS:
         if reco_task in task_tables:
@@ -128,7 +213,7 @@ def _make_task_table(obs_ids, event_ids, values, is_valid, tel_masks, col_name, 
 def test_select_subarray_events_subset_order_partial_masks_and_invalid_fallback(
     tmp_path,
 ):
-    """Test non-max first file, 1D/partial masks, sorting, and NaN invalid fallback."""
+    """Test subset masks, trigger order, TableLoader slicing, metadata, provenance."""
     # Events deliberately unsorted with obs_id=2 before obs_id=1
     obs_full = [2, 1, 1, 1, 1]
     evt_full = [5, 40, 20, 10, 30]
@@ -191,28 +276,69 @@ def test_select_subarray_events_subset_order_partial_masks_and_invalid_fallback(
     f4 = _write_dl2_file(tmp_path / "full_4tel.dl2.h5", [7, 13, 15, 19], tables_4)
 
     output_path = tmp_path / "nested" / "dir" / "combined.dl2.h5"
-    assert (
-        run_tool(
+    prov_log = tmp_path / "select.provenance.log"
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        rc = run_tool(
             SelectSubarrayEvents(),
-            argv=[str(f1), str(f2), str(f4), f"--output={output_path}"],
+            argv=[
+                str(f1),
+                str(f2),
+                str(f4),
+                f"--output={output_path}",
+                f"--provenance-log={prov_log}",
+            ],
         )
-        == 0
-    )
+    assert rc == 0
     assert output_path.is_file()
+    assert not any(issubclass(w.category, LegacyMetadataWarning) for w in caught)
 
-    out_subarray = SubarrayDescription.from_hdf(output_path)
+    out_subarray = SubarrayDescription.from_hdf(
+        output_path, focal_length_choice="EQUIVALENT"
+    )
     assert [int(t) for t in out_subarray.tel_ids] == [7, 13, 15, 19]
 
-    expected_obs = np.array([1, 1, 1, 1, 2])
-    expected_evt = np.array([10, 20, 30, 40, 5])
-    expected_valid = np.array([True, True, True, False, True])
+    with warnings.catch_warnings(record=True) as meta_warnings:
+        warnings.simplefilter("always")
+        out_meta = read_ctao_metadata(output_path)
+    assert not any(issubclass(w.category, LegacyMetadataWarning) for w in meta_warnings)
+    assert out_meta.data.level == DataLevel.DL2
+    assert out_meta.instance.sublevel_id == (
+        ProcessingSublevel.GEOMETRY
+        | ProcessingSublevel.ENERGY
+        | ProcessingSublevel.GAMMANESS
+    )
+    assert out_meta.activity is not None
+    assert out_meta.activity.name == "SelectSubarrayEvents"
+    assert out_meta.activity.software.name == "ctlearn"
+
+    prov_entries = json.loads(prov_log.read_text(encoding="utf-8"))
+    last_activity = prov_entries[-1]
+    dl2_inputs = {
+        Path(entry["url"]).resolve()
+        for entry in last_activity["input"]
+        if entry["role"] == "DL2/Event"
+    }
+    assert dl2_inputs == {f1.resolve(), f2.resolve(), f4.resolve()}
+    dl2_outputs = [
+        Path(entry["url"]).resolve()
+        for entry in last_activity["output"]
+        if entry["role"] == "DL2/Event"
+    ]
+    assert dl2_outputs == [output_path.resolve()]
+
+    # Output rows must preserve max_tels_file's trigger table row order:
+    # [(2, 5), (1, 40), (1, 20), (1, 10), (1, 30)]
+    expected_obs = np.array(obs_full)
+    expected_evt = np.array(evt_full)
+    expected_valid = np.array([True, False, True, True, True])
     expected_masks = np.array(
         [
-            [False, True, False, False],  # from f2: partial [True, False] -> tel 13
-            [True, False, True, False],  # from f4: 2 tels beat f2's 1 tel
-            [False, False, True, False],  # from f1: 1D mask -> tel 15 only
-            [False, False, False, False],  # from f4: invalid fallback
-            [False, True, False, True],  # from f2: 2 tels beat f4's 1 tel
+            [False, True, False, True],  # (2, 5) from f2: 2 tels beat f4's 1 tel
+            [False, False, False, False],  # (1, 40) from f4: invalid fallback
+            [True, False, True, False],  # (1, 20) from f4: 2 tels beat f2's 1 tel
+            [False, True, False, False],  # (1, 10) from f2: partial -> tel 13
+            [False, False, True, False],  # (1, 30) from f1: 1D mask -> tel 15 only
         ]
     )
 
@@ -226,14 +352,36 @@ def test_select_subarray_events_subset_order_partial_masks_and_invalid_fallback(
 
         vals = out_table[f"{prefix}_{col}"]
         np.testing.assert_allclose(
-            vals[[0, 1, 2, 4]],
-            [base + 2.1, base + 4.2, base + 1.3, base + 2.5],
+            vals[[0, 2, 3, 4]],
+            [base + 2.5, base + 4.2, base + 2.1, base + 1.3],
         )
-        assert np.isnan(vals[3])
+        assert np.isnan(vals[1])
+
+    with warnings.catch_warnings(record=True) as loader_warnings:
+        warnings.simplefilter("always")
+        with TableLoader(output_path, focal_length_choice="EQUIVALENT") as loader:
+            sliced = loader.read_subarray_events(start=0, stop=2, dl2=True)
+            full_events = loader.read_subarray_events(dl2=True)
+    assert not any(issubclass(w.category, IndexNotMatching) for w in loader_warnings)
+
+    np.testing.assert_array_equal(sliced["obs_id"], [2, 1])
+    np.testing.assert_array_equal(sliced["event_id"], [5, 40])
+    for offset, (_, prefix, col) in enumerate(TASK_SPECS):
+        base = offset * 100.0
+        assert np.isclose(sliced[f"{prefix}_{col}"][0], base + 2.5)
+        assert np.isnan(sliced[f"{prefix}_{col}"][1])
+        assert not np.ma.is_masked(sliced[f"{prefix}_{col}"][0])
+
+    np.testing.assert_array_equal(full_events["obs_id"], expected_obs)
+    np.testing.assert_array_equal(full_events["event_id"], expected_evt)
+    np.testing.assert_allclose(
+        full_events["CTLearnRegressor_energy"][[0, 2, 3, 4]],
+        [102.5, 104.2, 102.1, 101.3],
+    )
 
 
 def test_select_subarray_events_input_dir_empty_subset_and_overwrite(tmp_path):
-    """Test --input-dir discovery, subset with 0 valid rows, and --overwrite."""
+    """Test --input-dir discovery, DL1 downgrade prevention, and --overwrite."""
     input_dir = tmp_path / "inputs"
     input_dir.mkdir()
 
@@ -271,27 +419,155 @@ def test_select_subarray_events_input_dir_empty_subset_and_overwrite(tmp_path):
         input_dir / "b_full.dl2.h5",
         [7, 13, 15],
         {"energy": tables_full["energy"]},
+        include_dl1_parameters=True,
     )
 
     output_path = tmp_path / "selected.dl2.h5"
     output_path.write_bytes(b"stale")
 
-    argv = [
+    base_argv = [
         f"--input-dir={input_dir}",
         "--pattern=*.dl2.h5",
         "--reco-tasks=energy",
         f"--output={output_path}",
-        "--overwrite",
     ]
-    assert run_tool(SelectSubarrayEvents(), argv=argv) == 0
+    with pytest.raises(ToolConfigurationError, match="overwrite=False"):
+        run_tool(SelectSubarrayEvents(), argv=base_argv)
+
+    tool = SelectSubarrayEvents()
+    assert run_tool(tool, argv=[*base_argv, "--overwrite"]) == 0
+    assert tool.overwrite is True
+
+    out_meta = read_ctao_metadata(output_path)
+    assert out_meta.data.level == DataLevel.DL2
+    assert out_meta.instance.sublevel_id == (
+        ProcessingSublevel.PARAMETERS | ProcessingSublevel.ENERGY
+    )
 
     out_table = read_table(output_path, "/dl2/event/subarray/energy/CTLearnRegressor")
     assert len(out_table) == 2
     np.testing.assert_allclose(out_table["CTLearnRegressor_energy"], [1.5, 2.5])
 
+    with TableLoader(output_path, focal_length_choice="EQUIVALENT") as loader:
+        events = loader.read_subarray_events(start=0, stop=2, dl2=True)
+    np.testing.assert_allclose(events["CTLearnRegressor_energy"], [1.5, 2.5])
+
+
+def test_select_subarray_events_dl0_trigger_and_missing_trigger_fallback(tmp_path):
+    """Test DL0_SUBARRAY_TRIGGER_TABLE order alignment and missing-trigger fallback."""
+    obs_full = [2, 1, 1]
+    evt_full = [9, 3, 1]
+    t_sub = _make_task_table(
+        [1, 2],
+        [3, 9],
+        [30.0, 90.0],
+        [True, True],
+        [[True], [True]],
+        "energy",
+        "CTLearnRegressor",
+    )
+    t_full = _make_task_table(
+        obs_full,
+        evt_full,
+        [np.nan, np.nan, 10.0],
+        [False, False, True],
+        [[False, False], [False, False], [True, False]],
+        "energy",
+        "CTLearnRegressor",
+    )
+
+    f_sub = _write_dl2_file(
+        tmp_path / "dl0_sub.dl2.h5",
+        [7],
+        {"energy": t_sub},
+        trigger_table_path=DL0_SUBARRAY_TRIGGER_TABLE,
+    )
+    f_full_dl0 = _write_dl2_file(
+        tmp_path / "dl0_full.dl2.h5",
+        [7, 13],
+        {"energy": t_full},
+        trigger_table_path=DL0_SUBARRAY_TRIGGER_TABLE,
+    )
+    out_dl0 = tmp_path / "out_dl0.dl2.h5"
+    assert (
+        run_tool(
+            SelectSubarrayEvents(),
+            argv=[
+                str(f_sub),
+                str(f_full_dl0),
+                "--reco-tasks=energy",
+                f"--output={out_dl0}",
+            ],
+        )
+        == 0
+    )
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        with TableLoader(out_dl0, focal_length_choice="EQUIVALENT") as loader:
+            sliced = loader.read_subarray_events(start=0, stop=2, dl2=True)
+    assert not any(issubclass(w.category, IndexNotMatching) for w in caught)
+    np.testing.assert_array_equal(sliced["obs_id"], [2, 1])
+    np.testing.assert_array_equal(sliced["event_id"], [9, 3])
+    np.testing.assert_allclose(sliced["CTLearnRegressor_energy"], [90.0, 30.0])
+
+    # Missing trigger table falls back gracefully to sorted (obs_id, event_id) order
+    f_full_notrig = _write_dl2_file(
+        tmp_path / "notrig_full.dl2.h5",
+        [7, 13],
+        {"energy": t_full},
+        trigger_table_path=None,
+    )
+    out_notrig = tmp_path / "out_notrig.dl2.h5"
+    assert (
+        run_tool(
+            SelectSubarrayEvents(),
+            argv=[
+                str(f_sub),
+                str(f_full_notrig),
+                "--reco-tasks=energy",
+                f"--output={out_notrig}",
+            ],
+        )
+        == 0
+    )
+    notrig_table = read_table(out_notrig, "/dl2/event/subarray/energy/CTLearnRegressor")
+    np.testing.assert_array_equal(notrig_table["obs_id"], [1, 1, 2])
+    np.testing.assert_array_equal(notrig_table["event_id"], [1, 3, 9])
+    np.testing.assert_allclose(
+        notrig_table["CTLearnRegressor_energy"], [10.0, 30.0, 90.0]
+    )
+
 
 def test_select_subarray_events_validation_errors(tmp_path):
-    """Test configuration, subset, length-mismatch, and duplicate validations."""
+    """Test missing inputs, subset, length-mismatch, and duplicate validations."""
+    # 0. Missing inputs
+    with pytest.raises(ToolConfigurationError, match="No input files provided"):
+        run_tool(
+            SelectSubarrayEvents(),
+            argv=[f"--output={tmp_path / 'missing_inputs.h5'}"],
+        )
+
+    empty_dir = tmp_path / "empty_inputs"
+    empty_dir.mkdir()
+    with pytest.raises(ToolConfigurationError, match="No input files provided"):
+        run_tool(
+            SelectSubarrayEvents(),
+            argv=[
+                f"--input-dir={empty_dir}",
+                "--pattern=*.dl2.h5",
+                f"--output={tmp_path / 'empty_dir.h5'}",
+            ],
+        )
+
+    with pytest.raises(ToolConfigurationError, match="Input file\\(s\\) not found"):
+        run_tool(
+            SelectSubarrayEvents(),
+            argv=[
+                str(tmp_path / "does_not_exist.dl2.h5"),
+                f"--output={tmp_path / 'nonexistent.h5'}",
+            ],
+        )
+
     base_table = _make_task_table(
         [1, 1],
         [10, 20],
@@ -315,7 +591,19 @@ def test_select_subarray_events_validation_errors(tmp_path):
             ],
         )
 
-    # 2. Multiple files with max_tels
+    # 2. Output path matches input file
+    with pytest.raises(ToolConfigurationError, match="matches one of the input files"):
+        run_tool(
+            SelectSubarrayEvents(),
+            argv=[
+                str(f3),
+                "--reco-tasks=energy",
+                f"--output={f3}",
+                "--overwrite",
+            ],
+        )
+
+    # 3. Multiple files with max_tels
     f3_other = _write_dl2_file(
         tmp_path / "f3_other.dl2.h5", [7, 13, 19], {"energy": base_table}
     )
@@ -332,7 +620,7 @@ def test_select_subarray_events_validation_errors(tmp_path):
             ],
         )
 
-    # 3. Duplicate telescope combination across subset files
+    # 4. Duplicate telescope combination across subset files
     sub_2_table = _make_task_table(
         [1, 1],
         [10, 20],
@@ -358,7 +646,7 @@ def test_select_subarray_events_validation_errors(tmp_path):
             ],
         )
 
-    # 4. Subset file contains telescope ID absent from max_tels_file
+    # 5. Subset file contains telescope ID absent from max_tels_file
     f1_outside = _write_dl2_file(
         tmp_path / "f1_outside.dl2.h5",
         [99],
@@ -379,7 +667,7 @@ def test_select_subarray_events_validation_errors(tmp_path):
             ],
         )
 
-    # 5. Unknown reco task
+    # 6. Unknown reco task
     with pytest.raises(ToolConfigurationError, match="Unknown reconstruction tasks"):
         run_tool(
             SelectSubarrayEvents(),
@@ -390,7 +678,7 @@ def test_select_subarray_events_validation_errors(tmp_path):
             ],
         )
 
-    # 6. Length mismatch from extra event in subset file
+    # 7. Length mismatch from extra event in subset file
     f2_extra = _write_dl2_file(
         tmp_path / "f2_extra.dl2.h5",
         [7, 13],
@@ -417,7 +705,7 @@ def test_select_subarray_events_validation_errors(tmp_path):
             ],
         )
 
-    # 7. Duplicate (obs_id, event_id) pairs in max_tels_file
+    # 8. Duplicate (obs_id, event_id) pairs in max_tels_file
     f3_dup = _write_dl2_file(
         tmp_path / "f3_dup.dl2.h5",
         [7, 13, 15],
@@ -454,6 +742,15 @@ def test_select_subarray_events_validation_errors(tmp_path):
             "energy",
             is_sorted=False,
         )
+
+
+def test_select_subarray_events_script_wrapper_reexports():
+    """Verify ``scripts/select_subarray_events.py`` re-exports tool symbols."""
+    spec = spec_from_file_location("select_subarray_events_script", SCRIPT_PATH)
+    module = module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.SelectSubarrayEvents is SelectSubarrayEvents
+    assert module.main is main
 
 
 def test_select_subarray_events_benchmark_50k_rows(tmp_path):
@@ -539,6 +836,7 @@ def test_select_subarray_events_benchmark_50k_rows(tmp_path):
 
     assert rc == 0
     assert elapsed < 1.5, f"50k-row selection took {elapsed:.3f}s (>= 1.5s)"
+    assert read_ctao_metadata(output_path).data.level == DataLevel.DL2
 
     out_table = read_table(output_path, "/dl2/event/subarray/energy/CTLearnRegressor")
     assert len(out_table) == n_events
@@ -549,3 +847,7 @@ def test_select_subarray_events_benchmark_50k_rows(tmp_path):
     untouched_invalid = (~valid_full) & (evt_full % 2 != 0) & (evt_full % 5 != 0)
     assert np.all(~out_table["CTLearnRegressor_is_valid"][untouched_invalid])
     assert np.all(np.isnan(out_table["CTLearnRegressor_energy"][untouched_invalid]))
+
+    with TableLoader(output_path, focal_length_choice="EQUIVALENT") as loader:
+        sliced = loader.read_subarray_events(start=0, stop=2, dl2=True)
+    np.testing.assert_array_equal(sliced["event_id"], [0, 1])
