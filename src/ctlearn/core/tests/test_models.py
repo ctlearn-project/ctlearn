@@ -2,10 +2,17 @@ import keras
 import numpy as np
 import pytest
 import torch
-import torch.nn as nn
+from torch import nn
 
-from ctlearn.core.keras.model import KerasResNet, KerasSingleCNN
-from ctlearn.core.pytorch.model import PyTorchResNet, PyTorchSingleCNN
+from ctlearn.core.keras.model import KerasLoadedModel, KerasResNet, KerasSingleCNN
+from ctlearn.core.pytorch.model import (
+    BasicBlock,
+    BottleneckBlock,
+    FullModelPipeline,
+    PyTorchLoadedModel,
+    PyTorchResNet,
+    PyTorchSingleCNN,
+)
 
 rng = np.random.default_rng(42)
 
@@ -295,3 +302,268 @@ def test_ResNet_model_structure_parity(
             assert k_shape == p_shape, (
                 f"Shape mismatch at layer {idx}: Keras shape {k_shape} vs PyTorch mapped shape {p_shape}"
             )
+
+
+@pytest.mark.parametrize("init_padding", [0, 1, 2])
+def test_SingleCNN_init_padding_parity(init_padding):
+    """Verify SingleCNN applies initial zero padding consistently in Keras and PyTorch."""
+    input_shape_keras = (30, 30, 2)
+    input_shape_pytorch = (2, 30, 30)
+    kwargs = {
+        "init_padding": init_padding,
+        "architecture": [{"filters": 4, "kernel_size": 3, "number": 1}],
+        "attention_mechanism": None,
+        "head_layers": {"energy": [8, 1]},
+        "head_activation_function": {"energy": "relu"},
+    }
+
+    keras_wrapper = KerasSingleCNN(
+        input_shape=input_shape_keras, tasks=["energy"], **kwargs
+    )
+    torch_wrapper = PyTorchSingleCNN(
+        input_shape=input_shape_pytorch, tasks=["energy"], **kwargs
+    )
+
+    k_pad_layers = [
+        layer
+        for layer in keras_wrapper.backbone_model.layers
+        if isinstance(layer, keras.layers.ZeroPadding2D)
+    ]
+    p_pad_layers = [
+        m for m in torch_wrapper.backbone_model.modules() if isinstance(m, nn.ZeroPad2d)
+    ]
+
+    if init_padding > 0:
+        assert len(k_pad_layers) == 1
+        assert len(p_pad_layers) == 1
+        assert k_pad_layers[0].padding == (
+            (init_padding, init_padding),
+            (init_padding, init_padding),
+        )
+        assert p_pad_layers[0].padding == (
+            init_padding,
+            init_padding,
+            init_padding,
+            init_padding,
+        )
+        expected_spatial = 30 + 2 * init_padding
+        assert k_pad_layers[0].output.shape[1:3] == (expected_spatial, expected_spatial)
+    else:
+        assert not k_pad_layers
+        assert not p_pad_layers
+
+    x_k = np.zeros((2, *input_shape_keras), dtype=np.float32)
+    x_p = torch.zeros((2, *input_shape_pytorch), dtype=torch.float32)
+    k_out = keras_wrapper.model.predict(x_k, verbose=0)
+    torch_wrapper.model.eval()
+    with torch.no_grad():
+        p_out, _ = torch_wrapper.model(x_p)
+    assert k_out["energy"].shape == (2, 1)
+    assert p_out["energy"].shape == (2, 1)
+
+
+def test_pytorch_bottleneck_block_bias_parity_and_legacy_checkpoint(tmp_path):
+    """Verify BottleneckBlock uses bias=True like BasicBlock and still loads legacy bias=False checkpoints."""
+    basic = BasicBlock(in_channels=4, out_channels=8, stride=2, conv_shortcut=True)
+    bottleneck = BottleneckBlock(
+        in_channels=4, base_filters=4, stride=2, conv_shortcut=True
+    )
+
+    for module in (basic, bottleneck):
+        convs = [m for m in module.modules() if isinstance(m, nn.Conv2d)]
+        assert convs
+        assert all(conv.bias is not None for conv in convs)
+
+    # Simulate a pre-fix checkpoint saved with bias=False on BottleneckBlock convs
+    legacy = PyTorchResNet(
+        input_shape=(2, 16, 16),
+        tasks=["energy"],
+        residual_block_type="bottleneck",
+        architecture=[{"filters": 4, "blocks": 1}],
+        attention_mechanism=None,
+        head_layers={"energy": [8, 1]},
+        head_activation_function={"energy": "relu"},
+    )
+    for mod in legacy.model.modules():
+        if isinstance(mod, BottleneckBlock):
+            for attr in ("shortcut", "conv1", "conv2", "conv3"):
+                conv = getattr(mod, attr)
+                if isinstance(conv, nn.Conv2d):
+                    conv.bias = None
+                    conv.register_parameter("bias", None)
+
+    ckpt_path = tmp_path / "legacy_bottleneck.pth"
+    torch.save(
+        {"model": legacy.model, "model_state_dict": legacy.model.state_dict()},
+        ckpt_path,
+    )
+
+    loaded = PyTorchLoadedModel(
+        input_shape=(2, 16, 16),
+        tasks=["energy"],
+        load_model_from=ckpt_path,
+        overwrite_head=False,
+    )
+    loaded.model.eval()
+    with torch.no_grad():
+        logits, _ = loaded.model(torch.zeros(2, 2, 16, 16))
+    assert logits["energy"].shape == (2, 1)
+
+
+@pytest.mark.parametrize("overwrite_head", [True, False])
+@pytest.mark.parametrize("trainable_backbone", [True, False])
+def test_keras_loaded_model_overwrite_head_and_trainability(
+    tmp_path, overwrite_head, trainable_backbone
+):
+    """Verify KerasLoadedModel supports overwrite_head and trainable_backbone."""
+    input_shape = (24, 24, 2)
+    base = KerasSingleCNN(
+        input_shape=input_shape,
+        tasks=["type"],
+        architecture=[{"filters": 4, "kernel_size": 3, "number": 1}],
+        attention_mechanism=None,
+        head_layers={"type": [8, 2]},
+        head_activation_function={"type": "relu"},
+    )
+    model_path = tmp_path / "base_model.keras"
+    base.model.save(model_path)
+
+    target_tasks = ["energy"] if overwrite_head else ["type"]
+    loaded = KerasLoadedModel(
+        input_shape=input_shape,
+        tasks=target_tasks,
+        load_model_from=model_path,
+        overwrite_head=overwrite_head,
+        trainable_backbone=trainable_backbone,
+        head_layers={"energy": [12, 1]},
+        head_activation_function={"energy": "relu"},
+    )
+
+    x = np.zeros((2, *input_shape), dtype=np.float32)
+    preds = loaded.model.predict(x, verbose=0)
+    if overwrite_head:
+        assert preds["energy"].shape == (2, 1)
+    else:
+        assert preds.shape == (2, 2)
+
+    backbone_layer = loaded.model.get_layer(index=1)
+    assert backbone_layer.trainable is trainable_backbone
+    if not trainable_backbone:
+        assert all(
+            "SingleCNN_block" not in w.path for w in loaded.model.trainable_weights
+        )
+
+
+def test_keras_loaded_model_fallback_and_missing_backbone_error(tmp_path):
+    """Verify KerasLoadedModel falls back to index=1 or raises ValueError cleanly."""
+    input_shape = (16, 16, 2)
+    inner_in = keras.Input(shape=input_shape)
+    inner_out = keras.layers.GlobalAveragePooling2D()(
+        keras.layers.Conv2D(4, 3, padding="same")(inner_in)
+    )
+    custom_backbone = keras.Model(inner_in, inner_out, name="custom_encoder")
+
+    outer_in = keras.Input(shape=input_shape)
+    outer_out = keras.layers.Dense(2, name="type")(custom_backbone(outer_in))
+    outer_model = keras.Model(outer_in, outer_out)
+    custom_path = tmp_path / "custom_encoder.keras"
+    outer_model.save(custom_path)
+
+    loaded = KerasLoadedModel(
+        input_shape=input_shape,
+        tasks=["energy"],
+        load_model_from=custom_path,
+        overwrite_head=True,
+        head_layers={"energy": [6, 1]},
+        head_activation_function={"energy": "relu"},
+    )
+    assert loaded.backbone_name == "custom_encoder"
+    assert loaded.model.predict(
+        np.zeros((2, *input_shape), dtype=np.float32), verbose=0
+    )["energy"].shape == (2, 1)
+
+    single_layer_model = keras.Sequential([keras.layers.Dense(2, input_shape=(4,))])
+    bad_path = tmp_path / "single_layer.keras"
+    single_layer_model.save(bad_path)
+    with pytest.raises(ValueError, match="Could not find a backbone layer"):
+        KerasLoadedModel(
+            input_shape=(4,),
+            tasks=["energy"],
+            load_model_from=bad_path,
+            overwrite_head=True,
+            head_layers={"energy": [4, 1]},
+        )
+
+
+@pytest.mark.parametrize("overwrite_head", [True, False])
+@pytest.mark.parametrize("trainable_backbone", [True, False])
+def test_pytorch_loaded_model_overwrite_head_and_trainability(
+    tmp_path, overwrite_head, trainable_backbone
+):
+    """Verify PyTorchLoadedModel supports overwrite_head and trainable_backbone."""
+    input_shape = (2, 24, 24)
+    base = PyTorchSingleCNN(
+        input_shape=input_shape,
+        tasks=["type"],
+        architecture=[{"filters": 4, "kernel_size": 3, "number": 1}],
+        attention_mechanism=None,
+        head_layers={"type": [8, 2]},
+        head_activation_function={"type": "relu"},
+    )
+    model_path = tmp_path / "base_model.pth"
+    torch.save(
+        {"model": base.model, "model_state_dict": base.model.state_dict()},
+        model_path,
+    )
+
+    target_tasks = ["energy"] if overwrite_head else ["type"]
+    loaded = PyTorchLoadedModel(
+        input_shape=input_shape,
+        tasks=target_tasks,
+        load_model_from=model_path,
+        overwrite_head=overwrite_head,
+        trainable_backbone=trainable_backbone,
+        head_layers={"energy": [12, 1]},
+        head_activation_function={"energy": "relu"},
+    )
+
+    loaded.model.eval()
+    with torch.no_grad():
+        out, _ = loaded.model(torch.zeros((2, *input_shape), dtype=torch.float32))
+    if overwrite_head:
+        assert out["energy"].shape == (2, 1)
+    else:
+        assert out.shape == (2, 2)
+
+    assert all(
+        p.requires_grad is trainable_backbone
+        for p in loaded.backbone_model.parameters()
+    )
+    if overwrite_head:
+        assert all(p.requires_grad for p in loaded.logits_head.parameters())
+
+
+def test_pytorch_loaded_model_standalone_backbone_overwrite_head(tmp_path):
+    """Verify PyTorchLoadedModel infers out_features when loading a plain backbone nn.Module."""
+    input_shape = (2, 16, 16)
+    standalone = nn.Sequential(
+        nn.Conv2d(2, 6, kernel_size=3, padding=1),
+        nn.AdaptiveAvgPool2d((1, 1)),
+        nn.Flatten(start_dim=1),
+    )
+    model_path = tmp_path / "standalone_backbone.pth"
+    torch.save(standalone, model_path)
+
+    loaded = PyTorchLoadedModel(
+        input_shape=input_shape,
+        tasks=["energy"],
+        load_model_from=model_path,
+        overwrite_head=True,
+        head_layers={"energy": [10, 1]},
+        head_activation_function={"energy": "relu"},
+    )
+    assert isinstance(loaded.model, FullModelPipeline)
+    loaded.model.eval()
+    with torch.no_grad():
+        out, _ = loaded.model(torch.zeros((2, *input_shape), dtype=torch.float32))
+    assert out["energy"].shape == (2, 1)

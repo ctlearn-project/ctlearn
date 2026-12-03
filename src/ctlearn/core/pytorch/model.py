@@ -6,19 +6,19 @@ __all__ = [
     "BasicBlock",
     "BottleneckBlock",
     "MultiFullyConnectedHead",
-    "build_fully_connect_pytorch_head",
     "PyTorchConvBackend",
-    "PyTorchSingleCNN",
-    "PyTorchResNet",
     "PyTorchLoadedModel",
+    "PyTorchResNet",
+    "PyTorchSingleCNN",
+    "build_fully_connect_pytorch_head",
 ]
 
 from functools import partial
 
 import pytorch_hexagdly as phgly
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
+from torch import nn
 
 # Assuming these custom attention blocks are updated to return torch.nn.Module or used dynamically
 from ctlearn.core.model import (
@@ -56,7 +56,7 @@ class MultiFullyConnectedHead(nn.Module):
         # Sanitize keys because 'type' conflicts with nn.Module.type() method
         self._task_mapping = {
             task: f"head_{task}" if hasattr(nn.Module, task) else task
-            for task in self.heads_dict.keys()
+            for task in self.heads_dict
         }
         sanitized_heads = {
             self._task_mapping[task]: module for task, module in heads_dict.items()
@@ -265,6 +265,10 @@ class PyTorchSingleCNN(SingleCNN, PyTorchConvBackend):
         # input_shape format: (channels, height, width)
         in_channels = input_shape[0]
         modules = []
+
+        # Initial Zero Padding
+        if self.init_padding > 0:
+            modules.append(nn.ZeroPad2d(self.init_padding))
 
         if self.batchnorm:
             modules.append(
@@ -484,21 +488,21 @@ class BottleneckBlock(nn.Module):
         # Shortcut connection
         if conv_shortcut:
             self.shortcut = conv_layer(
-                in_channels, 4 * base_filters, kernel_size=1, stride=stride, bias=False
+                in_channels, 4 * base_filters, kernel_size=1, stride=stride, bias=True
             )
         else:
             self.shortcut = nn.Identity()
         # Main branch convolutions matching Keras layout:
         self.conv1 = conv_layer(
-            in_channels, base_filters, kernel_size=1, stride=stride, bias=False
+            in_channels, base_filters, kernel_size=1, stride=stride, bias=True
         )
         # Keras _2_conv is 3x3 spatial convolution with stride=1 (since stride is handled in _1_conv)
         self.conv2 = conv_layer(
-            base_filters, base_filters, kernel_size=3, stride=1, padding=1, bias=False
+            base_filters, base_filters, kernel_size=3, stride=1, padding=1, bias=True
         )
         # Keras _3_conv restores channels back to 4 * base_filters
         self.conv3 = conv_layer(
-            base_filters, 4 * base_filters, kernel_size=1, bias=False
+            base_filters, 4 * base_filters, kernel_size=1, bias=True
         )
         # Setup the attention mechanism
         self.setup_attention(4 * base_filters)
@@ -908,6 +912,12 @@ class PyTorchLoadedModel(LoadedModel):
             first_head = next(iter(self.loaded_model.head.heads.values()))
             out_features = first_head[0].in_features
         else:
-            out_features = self.head_layers[self.tasks[0]][0]
+            with torch.no_grad():
+                was_training = backbone_model.training
+                backbone_model.eval()
+                out_features = torch.flatten(
+                    backbone_model(torch.zeros(1, *input_shape)), start_dim=1
+                ).shape[1]
+                backbone_model.train(was_training)
 
         return backbone_model, out_features

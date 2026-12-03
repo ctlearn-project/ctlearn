@@ -116,7 +116,7 @@ def test_predict_mono_model_with_r1_waveforms(
                 assert col in tel_events[tel_id].colnames, (
                     f"{col} missing in DL2 file {output_file.name}"
                 )
-                assert tel_events[tel_id][col][0] is not np.nan, (
+                assert not np.any(np.isnan(tel_events[tel_id][col][0])), (
                     f"{col} has NaN values in DL2 file {output_file.name}"
                 )
         # Check subarray-wise data
@@ -128,7 +128,7 @@ def test_predict_mono_model_with_r1_waveforms(
             assert col in subarray_events.colnames, (
                 f"{col} missing in DL2 file {output_file.name}"
             )
-            assert subarray_events[col][0] is not np.nan, (
+            assert not np.any(np.isnan(subarray_events[col][0])), (
                 f"{col} has NaN values in DL2 file {output_file.name}"
             )
 
@@ -173,7 +173,7 @@ def test_predict_mono_model_with_dl1_images(
         # "SST": "SquareMapper",
     }
     # Hardcopy the trained models to the model directory
-    for telescope_type in telescope_types.keys():
+    for telescope_type in telescope_types:
         # Skip MST and SST for the file with one single LST since they are not present in the simulated data
         if telescope_type != "LST" and input_suffix == "simulation_singleLST":
             continue
@@ -248,7 +248,7 @@ def test_predict_mono_model_with_dl1_images(
                     assert col in tel_events[tel_id].colnames, (
                         f"{col} missing in DL2 file {output_file.name}"
                     )
-                    assert tel_events[tel_id][col][0] is not np.nan, (
+                    assert not np.any(np.isnan(tel_events[tel_id][col][0])), (
                         f"{col} has NaN values in DL2 file {output_file.name}"
                     )
             # Check subarray-wise data
@@ -262,7 +262,7 @@ def test_predict_mono_model_with_dl1_images(
                 assert col in subarray_events.colnames, (
                     f"{col} missing in DL2 file {output_file.name}"
                 )
-                assert subarray_events[col][0] is not np.nan, (
+                assert not np.any(np.isnan(subarray_events[col][0])), (
                     f"{col} has NaN values in DL2 file {output_file.name}"
                 )
 

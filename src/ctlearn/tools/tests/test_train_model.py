@@ -1,11 +1,14 @@
 import json
 import logging
 import shutil
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import numpy as np
 import pandas as pd
 import pytest
+import torch
 from ctapipe.core import run_tool
 from ctapipe.core.provenance import Provenance
 from ctapipe.core.tool import ToolConfigurationError
@@ -458,7 +461,7 @@ def test_pytorch_workers_configuration_error(tmp_path):
     when persistent_workers=True and num_workers=0.
     """
     tool = TRAINING_TOOLS["PyTorch"]()
-    tool.output_dir = tmp_path
+    tool.output_dir = tmp_path / "output"
     tool.num_workers = 0
     tool.persistent_workers = True
 
@@ -478,7 +481,7 @@ def test_pytorch_workers_configuration_error(tmp_path):
 )
 def test_model_path_extension_error(framework, invalid_path, message, tmp_path):
     tool = TRAINING_TOOLS[framework]()
-    tool.output_dir = tmp_path
+    tool.output_dir = tmp_path / "output"
     tool.model_path = str(tmp_path / invalid_path)
 
     with pytest.raises(ToolConfigurationError, match=message):
@@ -663,3 +666,173 @@ def test_logging_checkpoint_handles_missing_monitor(tmp_path):
     callback.on_epoch_end(0, logs={"loss": 0.5})
 
     model.save.assert_called_once_with(str(checkpoint_path), overwrite=True)
+
+
+def test_train_model_output_dir_trait_rejects_existing_directory(tmp_path):
+    """Verify output_dir trait has exists=False and rejects existing directories."""
+    existing_dir = tmp_path / "already_here"
+    existing_dir.mkdir()
+    tool = TRAINING_TOOLS["PyTorch"]()
+    with pytest.raises(TraitError, match="exists but must not"):
+        tool.output_dir = existing_dir
+
+
+def test_copy_outputs_to_custom_paths_creates_parents_and_checks_tfevents(tmp_path):
+    """Verify _copy_outputs_to_custom_paths creates parent dirs and guards missing tfevents."""
+    tool = TRAINING_TOOLS["PyTorch"]()
+    output_dir = tmp_path / "output"
+    output_dir.mkdir()
+    tool.output_dir = tmp_path / "nonexistent_for_trait"
+    tool._trait_values["output_dir"] = output_dir
+
+    (output_dir / "ctlearn_model.pth").write_bytes(b"model-bytes")
+    (output_dir / "training_log.csv").write_text("epoch,loss\n0,0.1\n")
+    (output_dir / "train").mkdir()
+    (output_dir / "validation").mkdir()
+    (output_dir / "train" / "events.out.tfevents.123").write_bytes(b"train-tb")
+    (output_dir / "validation" / "events.out.tfevents.456").write_bytes(b"val-tb")
+
+    custom_model = tmp_path / "nested" / "models" / "custom.pth"
+    custom_csv = tmp_path / "nested" / "logs" / "summary.csv"
+    custom_train_tb = tmp_path / "nested" / "tb" / "train.tfevents"
+    custom_val_tb = tmp_path / "nested" / "tb" / "val.tfevents"
+    tool.model_path = custom_model
+    tool.csv_summary_path = custom_csv
+    tool.tensorboard_train_log_path = custom_train_tb
+    tool.tensorboard_val_log_path = custom_val_tb
+
+    tool._copy_outputs_to_custom_paths()
+
+    assert custom_model.read_bytes() == b"model-bytes"
+    assert custom_csv.read_text() == "epoch,loss\n0,0.1\n"
+    assert custom_train_tb.read_bytes() == b"train-tb"
+    assert custom_val_tb.read_bytes() == b"val-tb"
+
+    # Missing tfevents file should raise a descriptive FileNotFoundError
+    (output_dir / "validation" / "events.out.tfevents.456").unlink()
+    with pytest.raises(FileNotFoundError, match="events.out.tfevents"):
+        tool._copy_outputs_to_custom_paths()
+
+
+def test_keras_train_tool_setup_framework_defaults_and_metrics(tmp_path):
+    """Verify TrainCTLearnKerasModel defaults, validation_loader seed, and _get_losses_and_metrics."""
+    tool = TRAINING_TOOLS["Keras"]()
+    tool.output_dir = tmp_path / "keras_out"
+    tool.reco_tasks = ["energy"]
+    tool.dl1dh_reader = SimpleNamespace(mode="mono", input_shape=(16, 16, 2))
+    tool.training_indices = [0, 1, 2, 3]
+    tool.validation_indices = [4, 5]
+    tool.random_seed = 7
+
+    tool.setup_framework()
+
+    assert isinstance(tool.model_path, Path)
+    assert tool.model_path == tool.output_dir / "ctlearn_model.keras"
+    assert tool.training_loader.random_seed == 7
+    assert tool.validation_loader.random_seed is None
+    losses, metrics = tool._get_losses_and_metrics(tool.reco_tasks)
+    assert "energy" in losses
+    assert "energy" in metrics
+
+
+def test_pytorch_train_tool_setup_framework_defaults_and_spawn_context(tmp_path):
+    """Verify TrainCTLearnPyTorchModel defaults to Path and spawn multiprocessing context."""
+    tool = TRAINING_TOOLS["PyTorch"]()
+    tool.output_dir = tmp_path / "pytorch_out"
+    tool.reco_tasks = ["energy"]
+    tool.num_workers = 2
+    tool.dl1dh_reader = SimpleNamespace(
+        mode="mono",
+        input_shape=(16, 16, 2),
+        class_weight=None,
+    )
+    tool.training_indices = [0, 1, 2, 3]
+    tool.validation_indices = [4, 5]
+
+    tool.setup_framework()
+    tool.train_writer.close()
+    tool.val_writer.close()
+
+    assert isinstance(tool.model_path, Path)
+    assert tool.model_path == tool.output_dir / "ctlearn_model.pth"
+    assert tool.training_loader.multiprocessing_context._name == "spawn"
+    assert tool.validation_loader.multiprocessing_context._name == "spawn"
+
+
+def test_pytorch_early_stopping_restores_actual_best_weights(tmp_path, monkeypatch):
+    """Verify EarlyStopping(restore_best_weights=True) restores cloned best weights, not mutated final weights."""
+    config = Config(
+        {
+            "SingleCNN": {
+                "architecture": [{"filters": 2, "kernel_size": 3, "number": 1}],
+                "attention_mechanism": None,
+                "head_layers": {"energy": [4, 1]},
+                "head_activation_function": {"energy": "relu"},
+            }
+        }
+    )
+    tool = TRAINING_TOOLS["PyTorch"](config=config)
+    tool.output_dir = tmp_path / "es_out"
+    tool.model_type = "SingleCNN"
+    tool.reco_tasks = ["energy"]
+    tool.n_epochs = 4
+    tool.save_best_validation_only = False
+    tool.lr_reducing = None
+    tool.early_stopping = {
+        "monitor": "val_loss",
+        "patience": 2,
+        "verbose": 0,
+        "restore_best_weights": True,
+    }
+    tool.dl1dh_reader = SimpleNamespace(
+        mode="mono",
+        input_shape=(16, 16, 2),
+        image_mappers={},
+        class_weight=None,
+    )
+    tool.training_indices = [0, 1]
+    tool.validation_indices = [2, 3]
+    tool.learning_rate = 1e-3
+    tool.adam_epsilon = 1e-8
+    tool.setup_framework()
+
+    monkeypatch.setattr(
+        "ctlearn.tools.pytorch.train_model.validate_conv_backend",
+        lambda *args, **kwargs: True,
+    )
+
+    val_losses = iter([0.2, 0.5, 0.8, 1.0])
+    epoch_counter = {"idx": 0}
+    best_snapshot = {}
+
+    def fake_train_epoch():
+        with torch.no_grad():
+            for param in tool.model.parameters():
+                param.add_(1.0)
+        if epoch_counter["idx"] == 0:
+            for k, v in tool.model.state_dict().items():
+                best_snapshot[k] = v.detach().cpu().clone()
+        epoch_counter["idx"] += 1
+        return 0.1, {"mae_energy": 0.1}
+
+    def fake_validate_epoch():
+        loss = next(val_losses)
+        return loss, {"mae_energy": loss}
+
+    monkeypatch.setattr(tool, "_train_epoch", fake_train_epoch)
+    monkeypatch.setattr(tool, "_validate_epoch", fake_validate_epoch)
+
+    tool.start()
+
+    assert epoch_counter["idx"] == 3  # stopped after 2 non-improving epochs
+    restored = tool.model.state_dict()
+    for key, expected_tensor in best_snapshot.items():
+        assert torch.allclose(restored[key].cpu(), expected_tensor), (
+            f"Parameter {key} was not restored to best epoch weights"
+        )
+    # Double check best weights differ from final epoch (which was shifted by +2.0)
+    first_param_key = next(iter(best_snapshot))
+    assert not np.allclose(
+        restored[first_param_key].cpu().numpy(),
+        best_snapshot[first_param_key].numpy() + 2.0,
+    )
