@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import builtins
+import contextlib
 import json
 import sys
 import types
@@ -535,6 +536,7 @@ def test_trt_v10_mocked_build_cache_and_execute(tmp_path, monkeypatch, lst1_geom
 
     class FakeStream:
         cuda_stream = 999
+        device = torch.device("cuda", 0)
 
         def synchronize(self):
             pass
@@ -660,6 +662,10 @@ def test_trt_v10_mocked_build_cache_and_execute(tmp_path, monkeypatch, lst1_geom
     monkeypatch.setattr(torch.cuda, "get_device_name", lambda idx: "NVIDIA L40S")
     monkeypatch.setattr(torch.cuda, "get_device_capability", lambda idx: (8, 9))
     monkeypatch.setattr(torch.cuda, "current_stream", lambda device=None: FakeStream())
+    monkeypatch.setattr(torch.cuda, "stream", lambda s: contextlib.nullcontext())
+    monkeypatch.setattr(
+        TensorRTInferenceEngine, "_create_cuda_stream", lambda self: FakeStream()
+    )
 
     cache_dir = tmp_path / "trt_cache"
     eng1 = TensorRTInferenceEngine(
@@ -723,6 +729,7 @@ def test_trt_v8_mocked_bindings_fallback(tmp_path, monkeypatch, lst1_geometry):
 
     class FakeStream:
         cuda_stream = 321
+        device = torch.device("cuda", 0)
 
         def synchronize(self):
             pass
@@ -782,6 +789,10 @@ def test_trt_v8_mocked_bindings_fallback(tmp_path, monkeypatch, lst1_geometry):
     monkeypatch.setitem(sys.modules, "tensorrt", fake_trt)
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
     monkeypatch.setattr(torch.cuda, "current_stream", lambda device=None: FakeStream())
+    monkeypatch.setattr(torch.cuda, "stream", lambda s: contextlib.nullcontext())
+    monkeypatch.setattr(
+        TensorRTInferenceEngine, "_create_cuda_stream", lambda self: FakeStream()
+    )
 
     eng = TensorRTInferenceEngine(engine_file)
     eng._device = torch.device("cpu")
