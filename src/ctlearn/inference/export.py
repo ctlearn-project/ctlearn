@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import io
 import json
+import os
 import warnings
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -664,6 +665,41 @@ def _prepare_mapper_and_shapes(
     return mapper_module, meta, dummy_shape
 
 
+def _resolve_ort_intra_op_threads(intra_op_num_threads: int | None = None) -> int:
+    """Resolve explicit ONNX Runtime intra-op threads to avoid cgroup affinity warnings."""
+    if intra_op_num_threads is not None:
+        return max(1, int(intra_op_num_threads))
+    if "OMP_NUM_THREADS" in os.environ:
+        try:
+            omp_threads = int(os.environ["OMP_NUM_THREADS"])
+            if omp_threads >= 1:
+                return omp_threads
+        except ValueError:
+            pass
+    if hasattr(os, "sched_getaffinity"):
+        try:
+            affinity_count = len(os.sched_getaffinity(0))
+            if affinity_count >= 1:
+                return affinity_count
+        except OSError:
+            pass
+    return max(1, os.cpu_count() or 1)
+
+
+def _create_cpu_validation_session(onnx_path: Path):
+    """Create a quiet CPU ONNX Runtime session with explicit intra-op thread count."""
+    import onnxruntime as ort
+
+    sess_options = ort.SessionOptions()
+    sess_options.log_severity_level = 3
+    sess_options.intra_op_num_threads = _resolve_ort_intra_op_threads()
+    return ort.InferenceSession(
+        str(onnx_path),
+        sess_options=sess_options,
+        providers=["CPUExecutionProvider"],
+    )
+
+
 def _validate_onnx_parity(
     onnx_path: Path,
     wrapper: nn.Module,
@@ -675,9 +711,7 @@ def _validate_onnx_parity(
     atol: float,
 ) -> None:
     """Validate ONNX Runtime numerical parity against PyTorch across batch sizes."""
-    import onnxruntime as ort
-
-    sess = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
+    sess = _create_cpu_validation_session(onnx_path)
     rng = np.random.default_rng(0)
 
     for batch_size in (1, 4):
@@ -1226,8 +1260,6 @@ def export_keras_to_onnx(
         onnx.save(onnx_model, str(out_path))
 
     if validate:
-        import onnxruntime as ort
-
         resolved_rtol = (
             rtol
             if rtol is not None
@@ -1238,7 +1270,7 @@ def export_keras_to_onnx(
             if atol is not None
             else (_DEFAULT_FP16_ATOL if fp16 else _DEFAULT_FP32_ATOL)
         )
-        sess = ort.InferenceSession(str(out_path), providers=["CPUExecutionProvider"])
+        sess = _create_cpu_validation_session(out_path)
         rng = np.random.default_rng(0)
         for batch_size in (1, 4):
             shape = (

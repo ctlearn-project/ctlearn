@@ -2,6 +2,7 @@
 common pytest fixtures for tests in ctlearn.
 """
 
+import os
 import shutil
 import warnings
 from pathlib import Path
@@ -27,6 +28,8 @@ from ctapipe.tools.process import ProcessorTool
 from ctapipe.utils import get_dataset_path
 from filelock import FileLock
 from traitlets.config.loader import Config
+
+os.environ.setdefault("TF_FORCE_GPU_ALLOW_GROWTH", "true")
 
 from ctlearn.tools.keras.train_model import TrainCTLearnKerasModel
 from ctlearn.tools.pytorch.train_model import TrainCTLearnPyTorchModel

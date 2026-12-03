@@ -14,7 +14,7 @@ from typing import Any
 
 import numpy as np
 
-from ctlearn.inference.export import read_onnx_metadata
+from ctlearn.inference.export import _resolve_ort_intra_op_threads, read_onnx_metadata
 
 __all__ = [
     "BaseInferenceEngine",
@@ -363,12 +363,14 @@ class ONNXInferenceEngine(BaseInferenceEngine):
         Path to an ``.onnx`` model file.
     providers : sequence of (str or tuple), optional
         Explicit ONNX Runtime execution providers. If ``None``, auto-negotiates
-        from ``TensorrtExecutionProvider``, ``CUDAExecutionProvider``, and
-        ``CPUExecutionProvider`` based on runtime availability.
+        from ``CUDAExecutionProvider`` and ``CPUExecutionProvider`` based on runtime
+        availability (compiled TensorRT plans are handled by
+        ``TensorRTInferenceEngine``).
     sess_options : onnxruntime.SessionOptions or None, optional
         Optional ONNX Runtime session options.
     intra_op_num_threads : int or None, optional
-        Intra-op thread count; defaults to ``OMP_NUM_THREADS`` if set.
+        Intra-op thread count; defaults to ``OMP_NUM_THREADS`` if set, or the
+        process CPU affinity count otherwise.
     inter_op_num_threads : int or None, optional
         Inter-op thread count.
     graph_optimization_level : {"disable", "basic", "extended", "all"}, default="all"
@@ -415,14 +417,10 @@ class ONNXInferenceEngine(BaseInferenceEngine):
                     f"expected one of {tuple(opt_levels)}."
                 )
             sess_options.graph_optimization_level = opt_levels[level_key]
-
-            if intra_op_num_threads is None and "OMP_NUM_THREADS" in os.environ:
-                try:
-                    intra_op_num_threads = int(os.environ["OMP_NUM_THREADS"])
-                except ValueError:
-                    intra_op_num_threads = None
-            if intra_op_num_threads is not None:
-                sess_options.intra_op_num_threads = int(intra_op_num_threads)
+            sess_options.log_severity_level = 3
+            sess_options.intra_op_num_threads = _resolve_ort_intra_op_threads(
+                intra_op_num_threads
+            )
             if inter_op_num_threads is not None:
                 sess_options.inter_op_num_threads = int(inter_op_num_threads)
 
@@ -431,8 +429,6 @@ class ONNXInferenceEngine(BaseInferenceEngine):
             available = set(ort.get_available_providers())
             cuda_ok = _is_cuda_available()
             preferred: list[str] = []
-            if cuda_ok and "TensorrtExecutionProvider" in available:
-                preferred.append("TensorrtExecutionProvider")
             if cuda_ok and "CUDAExecutionProvider" in available:
                 preferred.append("CUDAExecutionProvider")
             if "CPUExecutionProvider" in available or not preferred:

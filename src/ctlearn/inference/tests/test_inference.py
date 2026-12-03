@@ -659,7 +659,7 @@ def test_trt_v10_mocked_build_cache_and_execute(tmp_path, monkeypatch, lst1_geom
     monkeypatch.setattr(torch.cuda, "current_device", lambda: 0)
     monkeypatch.setattr(torch.cuda, "get_device_name", lambda idx: "NVIDIA L40S")
     monkeypatch.setattr(torch.cuda, "get_device_capability", lambda idx: (8, 9))
-    monkeypatch.setattr(torch.cuda, "current_stream", lambda: FakeStream())
+    monkeypatch.setattr(torch.cuda, "current_stream", lambda device=None: FakeStream())
 
     cache_dir = tmp_path / "trt_cache"
     eng1 = TensorRTInferenceEngine(
@@ -781,7 +781,7 @@ def test_trt_v8_mocked_bindings_fallback(tmp_path, monkeypatch, lst1_geometry):
 
     monkeypatch.setitem(sys.modules, "tensorrt", fake_trt)
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
-    monkeypatch.setattr(torch.cuda, "current_stream", lambda: FakeStream())
+    monkeypatch.setattr(torch.cuda, "current_stream", lambda device=None: FakeStream())
 
     eng = TensorRTInferenceEngine(engine_file)
     eng._device = torch.device("cpu")
@@ -1620,3 +1620,48 @@ def test_export_cli_provenance_registration(tmp_path, monkeypatch):
         (str(multi_engine.resolve()), "Model"),
     }
     Provenance().clear()
+
+
+def test_onnx_engine_slurm_session_defaults_and_skips_ort_trt_provider(
+    tmp_path, monkeypatch
+):
+    """ONNXInferenceEngine sets explicit threads, error-level logs, and skips ORT TRT."""
+    import onnxruntime as ort
+
+    ckpt, _ = _save_tiny_checkpoint(tmp_path / "e_ort_defaults.pth", "energy")
+    onnx_path = export_pytorch_to_onnx(
+        ckpt,
+        tmp_path / "e_ort_defaults.onnx",
+        input_shape=(2, 110, 110),
+        validate=False,
+    )
+
+    real_session = ort.InferenceSession
+    captured = {}
+
+    def fake_session(model_str, sess_options=None, providers=None):
+        captured["providers"] = list(providers)
+        captured["intra_op"] = sess_options.intra_op_num_threads
+        captured["severity"] = sess_options.log_severity_level
+        return real_session(
+            model_str, sess_options=sess_options, providers=["CPUExecutionProvider"]
+        )
+
+    monkeypatch.delenv("OMP_NUM_THREADS", raising=False)
+    monkeypatch.setattr(
+        ort,
+        "get_available_providers",
+        lambda: [
+            "TensorrtExecutionProvider",
+            "CUDAExecutionProvider",
+            "CPUExecutionProvider",
+        ],
+    )
+    monkeypatch.setattr("ctlearn.inference.engines._is_cuda_available", lambda: True)
+    monkeypatch.setattr(ort, "InferenceSession", fake_session)
+
+    engine = ONNXInferenceEngine(onnx_path)
+    assert captured["providers"] == ["CUDAExecutionProvider", "CPUExecutionProvider"]
+    assert captured["intra_op"] >= 1
+    assert captured["severity"] == 3
+    assert engine.providers == ["CPUExecutionProvider"]

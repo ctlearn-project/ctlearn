@@ -2,6 +2,7 @@
 Utility functions for the CTLearn tools.
 """
 
+import os
 import pathlib
 import sys
 from enum import Enum
@@ -215,7 +216,14 @@ def setup_framework(model_paths):
     strategy, device = None, None
     num_devices = 1
     if framework_type == FrameworkType.KERAS:
+        os.environ.setdefault("TF_FORCE_GPU_ALLOW_GROWTH", "true")
         import tensorflow as tf
+
+        for gpu in tf.config.list_physical_devices("GPU"):
+            try:
+                tf.config.experimental.set_memory_growth(gpu, True)
+            except RuntimeError:
+                pass
 
         strategy = tf.distribute.MirroredStrategy()
         num_devices = strategy.num_replicas_in_sync
