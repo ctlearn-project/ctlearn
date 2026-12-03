@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import builtins
 import contextlib
+import importlib.util
 import json
+import os
 import sys
 import types
 import warnings
 from pathlib import Path
 
 import numpy as np
-import onnx
 import pytest
 import tables
 import torch
@@ -49,13 +50,17 @@ from ctlearn.tools.predict_LST1 import LST1PredictionTool
 from ctlearn.tools.predict_mono_model import MonoPredictCTLearnModel
 from ctlearn.tools.utils import get_lst1_subarray_description
 
-REAL_ENERGY_CKPT = Path(
-    "/home/cpozogonzalez/ctlearn_train_27_11_2026/"
-    "pytorch_energy_cleaned_2channel_5epoch/ctlearn_model.pth"
+HAS_ONNX = importlib.util.find_spec("onnx") is not None
+HAS_ONNXRUNTIME = importlib.util.find_spec("onnxruntime") is not None
+requires_onnx = pytest.mark.skipif(
+    not (HAS_ONNX and HAS_ONNXRUNTIME),
+    reason="Optional dependencies 'onnx' and 'onnxruntime' are required.",
 )
-REAL_RUN02992_DL1 = Path(
-    "/supernova/ctlearn_pytorch/dl1_LST_real/2992/dl1_LST-1.Run02992.0000.h5"
-)
+
+_REAL_ENERGY_CKPT_ENV = os.environ.get("CTLEARN_REAL_ENERGY_CKPT")
+_REAL_RUN02992_DL1_ENV = os.environ.get("CTLEARN_REAL_LST1_DL1")
+REAL_ENERGY_CKPT = Path(_REAL_ENERGY_CKPT_ENV) if _REAL_ENERGY_CKPT_ENV else None
+REAL_RUN02992_DL1 = Path(_REAL_RUN02992_DL1_ENV) if _REAL_RUN02992_DL1_ENV else None
 
 
 def _make_tiny_pytorch_model(
@@ -116,6 +121,7 @@ def lst1_geometry():
     return get_lst1_subarray_description().tel[1].camera.geometry
 
 
+@requires_onnx
 @pytest.mark.parametrize(
     ("mapper_name", "expected_k"),
     [
@@ -260,6 +266,7 @@ def test_image_mapper_auto_resolution_stats_and_geometry_preservation():
         assert np.all(out == 0.0)
 
 
+@requires_onnx
 @pytest.mark.parametrize("embed_mapper", [False, True])
 @pytest.mark.parametrize("include_features", [False, True])
 def test_export_pytorch_single_and_multi_task_metadata_and_parity(
@@ -305,6 +312,8 @@ def test_export_pytorch_single_and_multi_task_metadata_and_parity(
 
     # Ensure shared embedded mapper runs only once in the combined ONNX graph
     if embed_mapper:
+        import onnx
+
         proto = onnx.load(str(multi_onnx))
         gather_nodes = [
             node
@@ -342,6 +351,7 @@ def test_export_pytorch_single_and_multi_task_metadata_and_parity(
                 )
 
 
+@requires_onnx
 def test_export_resnet_and_conv_backend_validation(tmp_path, lst1_geometry):
     """Verify ResNet export parity and conv_backend mismatch guard."""
     resnet = PyTorchResNet(
@@ -418,6 +428,7 @@ def test_multi_task_wrapper_shares_same_model_once():
     assert isinstance(out, tuple) and len(out) == 3
 
 
+@requires_onnx
 def test_onnx_engine_provider_auto_negotiation_and_fallback(tmp_path, monkeypatch):
     """ONNXInferenceEngine negotiates available providers and falls back to CPU."""
     import onnxruntime as ort
@@ -450,6 +461,7 @@ def test_onnx_engine_provider_auto_negotiation_and_fallback(tmp_path, monkeypatc
     assert engine.providers == ["CPUExecutionProvider"]
 
 
+@requires_onnx
 def test_trt_cache_key_determinism_and_error_guards(tmp_path, monkeypatch):
     """TRT cache keys are deterministic and change when any hardware/build parameter changes."""
     ckpt, _ = _save_tiny_checkpoint(tmp_path / "e.pth", "energy")
@@ -511,6 +523,7 @@ def test_trt_cache_key_determinism_and_error_guards(tmp_path, monkeypatch):
         TensorRTInferenceEngine(onnx_a)
 
 
+@requires_onnx
 def test_trt_v10_mocked_build_cache_and_execute(tmp_path, monkeypatch, lst1_geometry):
     """Mocked TensorRT v10+ build, deterministic cache hit, and execute_async_v3 path."""
     mapper = ImageMapper.from_name("BilinearMapper", geometry=lst1_geometry)
@@ -707,6 +720,7 @@ def test_trt_v10_mocked_build_cache_and_execute(tmp_path, monkeypatch, lst1_geom
     assert eng3.embedded_mapper is True
 
 
+@requires_onnx
 def test_trt_v8_mocked_bindings_fallback(tmp_path, monkeypatch, lst1_geometry):
     """TensorRTInferenceEngine falls back cleanly to TRT v8 execute_async_v2 API."""
     mapper = ImageMapper.from_name("BilinearMapper", geometry=lst1_geometry)
@@ -803,6 +817,7 @@ def test_trt_v8_mocked_bindings_fallback(tmp_path, monkeypatch, lst1_geometry):
     assert v2_calls[0][1] == 321
 
 
+@requires_onnx
 def test_lst1_rejects_missing_features_when_dl1_features_enabled(
     tmp_path, mock_lst1_dl1_file
 ):
@@ -829,6 +844,7 @@ def test_lst1_rejects_missing_features_when_dl1_features_enabled(
         )
 
 
+@requires_onnx
 def test_export_cli_tool_and_lst1_end_to_end(tmp_path, mock_lst1_dl1_file, monkeypatch):
     """Run ctlearn-export-model CLI and LST1PredictionTool end-to-end with ONNX models."""
     pth_models = {}
@@ -980,6 +996,7 @@ def test_export_cli_tool_and_lst1_end_to_end(tmp_path, mock_lst1_dl1_file, monke
         np.testing.assert_allclose(f_emb[col], f_pth[col], rtol=1e-3, atol=1e-4)
 
 
+@requires_onnx
 def test_predict_mono_model_with_embedded_onnx(
     tmp_path, dl1_gamma_tel2_file, monkeypatch
 ):
@@ -1057,8 +1074,12 @@ def test_predict_mono_model_with_embedded_onnx(
         )
 
 
+@requires_onnx
 @pytest.mark.skipif(
-    not REAL_ENERGY_CKPT.exists() or not REAL_RUN02992_DL1.exists(),
+    REAL_ENERGY_CKPT is None
+    or REAL_RUN02992_DL1 is None
+    or not REAL_ENERGY_CKPT.exists()
+    or not REAL_RUN02992_DL1.exists(),
     reason="Real ThinResNet checkpoint or Run02992 DL1 file not available on host",
 )
 def test_real_checkpoint_export_and_run02992_parity(tmp_path, lst1_geometry):
@@ -1130,6 +1151,7 @@ def test_real_checkpoint_export_and_run02992_parity(tmp_path, lst1_geometry):
     np.testing.assert_allclose(f_e, pt_features, rtol=1e-3, atol=1e-4)
 
 
+@requires_onnx
 def test_export_embed_false_does_not_embed_even_when_mapper_passed_and_fp16(
     tmp_path, lst1_geometry
 ):
@@ -1182,6 +1204,7 @@ def test_export_embed_false_does_not_embed_even_when_mapper_passed_and_fp16(
     assert out.shape == (2, 1)
 
 
+@requires_onnx
 def test_export_cli_mapper_modes_and_trt11_builder_without_fp16_flag(
     tmp_path, monkeypatch
 ):
@@ -1287,6 +1310,7 @@ def test_export_cli_mapper_modes_and_trt11_builder_without_fp16_flag(
     assert built[0] == ("raw_image", (1, 2, 1855), (256, 2, 1855), (1024, 2, 1855))
 
 
+@requires_onnx
 def test_export_metadata_handles_sets_paths_enums_and_reader_validation(tmp_path):
     """Exported ctlearn_config serializes sets/Paths/Enums cleanly and validates reader config."""
     from ctapipe.instrument.optics import FocalLengthKind
@@ -1408,6 +1432,7 @@ def _write_test_subarray_file(path: Path, tel_id: int = 2) -> Path:
     return path
 
 
+@requires_onnx
 def test_export_cli_aliases_and_tool_overwrite_inheritance(tmp_path):
     """ExportCTLearnModel inherits Tool.overwrite and supports all dashed/underscore CLI aliases."""
     assert "overwrite" not in ExportCTLearnModel.__dict__
@@ -1476,6 +1501,8 @@ def test_export_cli_aliases_and_tool_overwrite_inheritance(tmp_path):
     assert tool_shaped.trait_warning_handler.errors == []
     shaped_meta = read_onnx_metadata(out_shaped)
     assert shaped_meta["input_shape"] == ["batch_size", 2, 64, 64]
+    import onnx
+
     assert onnx.load(str(out_shaped)).opset_import[0].version == 18
 
     # End-to-end CLI export using --subarray-file, --tel-id, and --focal-length-choice
@@ -1501,6 +1528,7 @@ def test_export_cli_aliases_and_tool_overwrite_inheritance(tmp_path):
     assert read_onnx_metadata(out_sub)["embedded_mapper"] is True
 
 
+@requires_onnx
 def test_export_cli_intermediate_onnx_overwrite_guard(tmp_path, monkeypatch):
     """Exporting to .engine/.trt rejects existing intermediate .onnx when overwrite=False."""
     ckpt, _ = _save_tiny_checkpoint(tmp_path / "energy.pth", "energy")
@@ -1550,6 +1578,7 @@ def test_export_cli_intermediate_onnx_overwrite_guard(tmp_path, monkeypatch):
     ]
 
 
+@requires_onnx
 def test_export_cli_provenance_registration(tmp_path, monkeypatch):
     """ExportCTLearnModel registers model, task_models, subarray_file, and ONNX/TRT outputs in Provenance."""
     sub_path = _write_test_subarray_file(tmp_path / "subarray_tel2.h5", tel_id=2)
@@ -1633,6 +1662,7 @@ def test_export_cli_provenance_registration(tmp_path, monkeypatch):
     Provenance().clear()
 
 
+@requires_onnx
 def test_onnx_engine_slurm_session_defaults_and_skips_ort_trt_provider(
     tmp_path, monkeypatch
 ):
@@ -1676,3 +1706,18 @@ def test_onnx_engine_slurm_session_defaults_and_skips_ort_trt_provider(
     assert captured["intra_op"] >= 1
     assert captured["severity"] == 3
     assert engine.providers == ["CPUExecutionProvider"]
+
+
+def test_missing_onnx_raises_clear_importerror(tmp_path, monkeypatch):
+    """Missing optional 'onnx' package raises an actionable ImportError when invoked."""
+    real_import = builtins.__import__
+
+    def fake_import(name, *args, **kwargs):
+        if name == "onnx" or name.startswith("onnx."):
+            raise ImportError("No module named 'onnx'")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.delitem(sys.modules, "onnx", raising=False)
+    monkeypatch.setattr(builtins, "__import__", fake_import)
+    with pytest.raises(ImportError, match=r"ctlearn\[onnx\]"):
+        read_onnx_metadata(tmp_path / "dummy.onnx")

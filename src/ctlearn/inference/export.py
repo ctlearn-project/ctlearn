@@ -9,12 +9,14 @@ import os
 import warnings
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
-import onnx
 import torch
 from torch import nn
+
+if TYPE_CHECKING:
+    import onnx
 
 from ctlearn import __version__ as ctlearn_version
 from ctlearn.inference.mapper_layer import (
@@ -42,6 +44,18 @@ _DEFAULT_FP32_RTOL = 1e-3
 _DEFAULT_FP32_ATOL = 1e-4
 _DEFAULT_FP16_RTOL = 5e-2
 _DEFAULT_FP16_ATOL = 1e-2
+
+
+def _import_onnx():
+    """Lazily import optional ``onnx`` package with an actionable error."""
+    try:
+        import onnx
+    except ImportError as err:
+        raise ImportError(
+            "Optional dependency 'onnx' is required for ONNX export and metadata "
+            "inspection. Install it with: pip install 'ctlearn[onnx]'."
+        ) from err
+    return onnx
 
 
 def _to_json_compatible(value: Any) -> Any:
@@ -144,6 +158,7 @@ def read_onnx_metadata(model_or_path: str | Path | onnx.ModelProto) -> dict[str,
         ``input_name``, ``input_shape``, ``channels_first``, and
         ``type_output_is_logits``.
     """
+    onnx = _import_onnx()
     if isinstance(model_or_path, onnx.ModelProto):
         model = model_or_path
     else:
@@ -259,6 +274,7 @@ def convert_onnx_to_fp16(
     onnx.ModelProto
         Converted ONNX model protobuf.
     """
+    onnx = _import_onnx()
     from onnx import TensorProto, helper, numpy_helper
 
     if isinstance(onnx_model_or_path, onnx.ModelProto):
@@ -755,6 +771,7 @@ def _export_wrapped_torch_to_onnx(
     atol: float | None,
 ) -> Path:
     """Export a prepared PyTorch wrapper module to ONNX with metadata and validation."""
+    onnx = _import_onnx()
     out_path = Path(output_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -1122,6 +1139,7 @@ def export_keras_to_onnx(
             "Install it with: pip install tf2onnx"
         ) from err
 
+    onnx = _import_onnx()
     import keras
     import tensorflow as tf
 

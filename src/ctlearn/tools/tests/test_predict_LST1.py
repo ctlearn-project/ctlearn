@@ -1,3 +1,4 @@
+import importlib.util
 import shutil
 
 import numpy as np
@@ -9,6 +10,9 @@ from ctapipe.io.hdf5dataformat import DL1_TEL_GROUP
 
 from ctlearn.conftest import MODEL_FILE_FORMATS
 from ctlearn.tools import LST1PredictionTool
+
+HAS_ONNX = importlib.util.find_spec("onnx") is not None
+HAS_ONNXRUNTIME = importlib.util.find_spec("onnxruntime") is not None
 
 # Columns that should be present in the output DL2 file
 REQUIRED_COLUMNS = [
@@ -156,6 +160,10 @@ def test_lst1_prediction_rejects_mapper_shape_mismatch(
         run_tool(tool, argv=argv, cwd=tmp_path)
 
 
+@pytest.mark.skipif(
+    not (HAS_ONNX and HAS_ONNXRUNTIME),
+    reason="Optional dependencies 'onnx' and 'onnxruntime' are required.",
+)
 @pytest.mark.parametrize("embed_mapper", [False, True])
 def test_predict_lst1_onnx_models_match_pytorch(
     tmp_path, ctlearn_trained_dl1_mono_models, mock_lst1_dl1_file, embed_mapper
