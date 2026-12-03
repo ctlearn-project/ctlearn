@@ -7,19 +7,18 @@ import sys
 from enum import Enum
 from importlib.resources import as_file, files
 
-import keras_hexagdly as hgly
 from ctapipe.core import Provenance
 from ctapipe.core.traits import TraitError
 from ctapipe.instrument import SubarrayDescription
 from ctapipe.instrument.optics import FocalLengthKind
 
 __all__ = [
-    "validate_trait_dict",
-    "get_lst1_subarray_description",
     "FrameworkType",
+    "get_lst1_subarray_description",
+    "model_conv_backend",
     "setup_framework",
     "validate_conv_backend",
-    "model_conv_backend",
+    "validate_trait_dict",
 ]
 
 
@@ -123,7 +122,7 @@ def setup_framework(model_paths):
 
     Raises
     ------
-    IOError
+    OSError
         If no valid model paths are provided, or if multiple inconsistent frameworks
         are detected across the provided paths.
     """
@@ -152,7 +151,7 @@ def setup_framework(model_paths):
             detected_frameworks[path] = _detect_framework(path)
     # Fail immediately if no valid model paths are provided
     if not detected_frameworks:
-        raise IOError(
+        raise OSError(
             "No model paths were specified. At least one valid model path "
             "(.keras/.h5 for Keras, or .pt/.pth for PyTorch) must be provided."
         )
@@ -160,7 +159,7 @@ def setup_framework(model_paths):
     unique_frameworks = set(detected_frameworks.values())
     if len(unique_frameworks) > 1:
         details = ", ".join(f"{p}: {fw.value}" for p, fw in detected_frameworks.items())
-        raise IOError(
+        raise OSError(
             f"Inconsistent model frameworks detected across paths: {details}. "
             "All specified model files must belong to the same framework."
         )
@@ -267,6 +266,18 @@ def model_conv_backend(model):
         sub-models) is a ``keras_hexagdly`` or ``pytorch_hexagdly`` layer,
         otherwise ``"square"``.
     """
+    # A PyTorch model can only exist once torch is imported, so this check
+    # never imports torch (or pytorch_hexagdly) for a Keras model, and returns
+    # early so inspecting a PyTorch model never imports keras_hexagdly/TensorFlow.
+    torch = sys.modules.get("torch")
+    if torch is not None and isinstance(model, torch.nn.Module):
+        import pytorch_hexagdly as phgly
+
+        if any(isinstance(m, (phgly.Conv2d, phgly.MaxPool2d)) for m in model.modules()):
+            return "hexagdly"
+        return "square"
+
+    import keras_hexagdly as hgly
 
     def _uses_hexagdly(layer):
         """
@@ -276,14 +287,5 @@ def model_conv_backend(model):
             return True
         sublayers = getattr(layer, "layers", None)
         return sublayers is not None and any(_uses_hexagdly(sub) for sub in sublayers)
-
-    # A PyTorch model can only exist once torch is imported, so this check
-    # never imports torch (or pytorch_hexagdly) for a Keras model.
-    torch = sys.modules.get("torch")
-    if torch is not None and isinstance(model, torch.nn.Module):
-        import pytorch_hexagdly as phgly
-
-        if any(isinstance(m, (phgly.Conv2d, phgly.MaxPool2d)) for m in model.modules()):
-            return "hexagdly"
 
     return "hexagdly" if _uses_hexagdly(model) else "square"

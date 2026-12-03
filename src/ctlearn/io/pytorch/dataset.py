@@ -6,7 +6,7 @@ import numpy as np
 import torch
 from torch.utils.data import Dataset
 
-from ctlearn.core.utils import get_stereo_group_keys
+from ctlearn.io.utils import get_stereo_group_keys
 
 
 def _to_float32_array(data):
@@ -32,7 +32,7 @@ class PyTorchDataset(Dataset):
 
         Parameters
         ----------
-        DLDataReader : dl1_data_handler.reader.DLDataReader
+        DLDataReader : dl1_data_handler.io.reader.base.DLDataReader
             Data reader instance responsible for reading DL1/R1 data files.
         indices : list or numpy.ndarray
             List of event indices in the reader dataset to include in this PyTorch dataset instance.

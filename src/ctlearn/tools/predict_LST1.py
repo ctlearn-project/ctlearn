@@ -255,13 +255,12 @@ class LST1PredictionTool(Tool):
     }
 
     flags = {
-        "overwrite": (
-            {"LST1PredictionTool": {"overwrite": True}},
+        **flag(
+            "overwrite",
+            "LST1PredictionTool.overwrite",
             "Overwrite existing files",
+            "Do not overwrite existing files",
         ),
-    }
-
-    flags = {
         **flag(
             "dl1-features",
             "LST1PredictionTool.dl1_features",
