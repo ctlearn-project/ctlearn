@@ -5,7 +5,7 @@ from __future__ import annotations
 import pathlib
 from typing import ClassVar
 
-from ctapipe.core import Tool
+from ctapipe.core import Provenance, Tool
 from ctapipe.core.tool import ToolConfigurationError
 from ctapipe.core.traits import (
     Bool,
@@ -257,12 +257,6 @@ class ExportCTLearnModel(Tool):
         help="Optional cache directory for compiled TensorRT engines.",
     ).tag(config=True)
 
-    overwrite = Bool(
-        default_value=False,
-        allow_none=False,
-        help="Overwrite output ONNX/engine file if it already exists.",
-    ).tag(config=True)
-
     aliases: ClassVar[dict] = {
         ("m", "model"): "ExportCTLearnModel.model_path",
         ("t", "type_model"): "ExportCTLearnModel.load_type_model_from",
@@ -278,6 +272,18 @@ class ExportCTLearnModel(Tool):
         "target-device": "ExportCTLearnModel.target_device",
         "target_device": "ExportCTLearnModel.target_device",
         "image_mapper_type": "ExportCTLearnModel.image_mapper_type",
+        "subarray-file": "ExportCTLearnModel.subarray_file",
+        "subarray_file": "ExportCTLearnModel.subarray_file",
+        "tel-id": "ExportCTLearnModel.tel_id",
+        "tel_id": "ExportCTLearnModel.tel_id",
+        "focal-length-choice": "ExportCTLearnModel.focal_length_choice",
+        "focal_length_choice": "ExportCTLearnModel.focal_length_choice",
+        "input-shape": "ExportCTLearnModel.input_shape",
+        "input_shape": "ExportCTLearnModel.input_shape",
+        "opset-version": "ExportCTLearnModel.opset_version",
+        "opset_version": "ExportCTLearnModel.opset_version",
+        "rtol": "ExportCTLearnModel.rtol",
+        "atol": "ExportCTLearnModel.atol",
         "trt-cache-dir": "ExportCTLearnModel.trt_cache_dir",
         "trt-min-batch": "ExportCTLearnModel.trt_min_batch",
         "trt-opt-batch": "ExportCTLearnModel.trt_opt_batch",
@@ -318,7 +324,7 @@ class ExportCTLearnModel(Tool):
         ),
         **flag(
             "overwrite",
-            "ExportCTLearnModel.overwrite",
+            "Tool.overwrite",
             "Overwrite existing output file",
             "Do not overwrite existing output file",
         ),
@@ -326,14 +332,26 @@ class ExportCTLearnModel(Tool):
 
     classes = classes_with_traits(ImageMapper)
 
+    def _resolve_output_targets(self) -> tuple[pathlib.Path, bool, pathlib.Path]:
+        """Resolve output path, TensorRT flag, and ONNX target path."""
+        out_path = pathlib.Path(self.output_path)
+        wants_trt_output = out_path.suffix.lower() in {".engine", ".trt"}
+        onnx_target = out_path.with_suffix(".onnx") if wants_trt_output else out_path
+        return out_path, wants_trt_output, onnx_target
+
     def setup(self):
         """Validate model selections and prepare optional ImageMapper."""
         self.log.info("ctlearn version %s", ctlearn_version)
 
-        out_path = pathlib.Path(self.output_path)
+        out_path, wants_trt_output, onnx_target = self._resolve_output_targets()
         if out_path.exists() and not self.overwrite:
             raise ToolConfigurationError(
                 f"Output file '{out_path}' already exists. Pass --overwrite to replace it."
+            )
+        if wants_trt_output and onnx_target.exists() and not self.overwrite:
+            raise ToolConfigurationError(
+                f"Intermediate ONNX file '{onnx_target}' already exists. "
+                "Pass --overwrite to replace it."
             )
 
         self.task_models = {
@@ -375,6 +393,9 @@ class ExportCTLearnModel(Tool):
                 "for Keras models, pass a single --model path."
             )
 
+        for path in model_paths:
+            Provenance().add_input_file(path, role="Model", add_meta=False)
+
         self.image_mapper = None
         if (
             self.embed_mapper
@@ -388,6 +409,11 @@ class ExportCTLearnModel(Tool):
                 subarray = SubarrayDescription.from_hdf(
                     self.subarray_file,
                     focal_length_choice=self.focal_length_choice,
+                )
+                Provenance().add_input_file(
+                    self.subarray_file,
+                    role="SubarrayDescription",
+                    add_meta=False,
                 )
             else:
                 subarray = get_lst1_subarray_description(
@@ -410,9 +436,7 @@ class ExportCTLearnModel(Tool):
 
     def start(self):
         """Run ONNX export (and optional TensorRT compilation) and log summary details."""
-        out_path = pathlib.Path(self.output_path)
-        wants_trt_output = out_path.suffix.lower() in {".engine", ".trt"}
-        onnx_target = out_path.with_suffix(".onnx") if wants_trt_output else out_path
+        out_path, wants_trt_output, onnx_target = self._resolve_output_targets()
 
         if self.model_path is not None:
             if self.framework_type == FrameworkType.KERAS:
@@ -461,6 +485,8 @@ class ExportCTLearnModel(Tool):
                 atol=self.atol,
             )
 
+        Provenance().add_output_file(exported, role="Model", add_meta=False)
+
         size_mb = exported.stat().st_size / (1024 * 1024)
         meta = read_onnx_metadata(exported)
         self.log.info(
@@ -488,6 +514,7 @@ class ExportCTLearnModel(Tool):
                 cache_dir=self.trt_cache_dir,
                 force_rebuild=self.overwrite,
             )
+            Provenance().add_output_file(engine_path, role="Model", add_meta=False)
             self.log.info("Built TensorRT engine at '%s'", engine_path)
 
     def finish(self):

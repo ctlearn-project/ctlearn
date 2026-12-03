@@ -6,6 +6,7 @@ import builtins
 import json
 import sys
 import types
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -14,9 +15,11 @@ import pytest
 import tables
 import torch
 from astropy.table import join
-from ctapipe.core import run_tool
+from ctapipe.core import Provenance, Tool, run_tool
+from ctapipe.core.provenance import MissingReferenceMetadata
 from ctapipe.core.tool import ToolConfigurationError
 from ctapipe.instrument import SubarrayDescription
+from ctapipe.instrument.optics import FocalLengthKind
 from ctapipe.io import TableLoader, read_table
 from ctapipe.io.hdf5dataformat import DL1_TEL_GROUP
 from dl1_data_handler.core.mapper.image import ImageMapper
@@ -1310,3 +1313,310 @@ def test_export_metadata_handles_sets_paths_enums_and_reader_validation(tmp_path
     )
     with pytest.raises(ValueError, match="Configuration mismatch"):
         validate_saved_reader_config(saved_cfg, {"DLDataReader": {"allowed_tels": {1}}})
+
+
+def _install_fake_trt_builder(monkeypatch):
+    """Install a lightweight fake TensorRT builder and CUDA identity in sys.modules."""
+
+    class FakeProfile:
+        def set_shape(self, name, min_s, opt_s, max_s):
+            self.last = (name, min_s, opt_s, max_s)
+
+    class FakeConfig:
+        def set_memory_pool_limit(self, pool, size):
+            pass
+
+        def set_flag(self, flag):
+            pass
+
+        def add_optimization_profile(self, prof):
+            self.profile = prof
+
+    class FakeInput:
+        name = "input"
+        shape = (-1, 2, 64, 64)
+
+    class FakeNetwork:
+        num_inputs = 1
+
+        def get_input(self, idx):
+            return FakeInput()
+
+    class FakeParser:
+        num_errors = 0
+
+        def __init__(self, network, logger):
+            pass
+
+        def parse_from_file(self, path):
+            return True
+
+    class FakeBuilder:
+        def __init__(self, logger):
+            pass
+
+        def create_network(self, flags):
+            return FakeNetwork()
+
+        def create_builder_config(self):
+            return FakeConfig()
+
+        def create_optimization_profile(self):
+            return FakeProfile()
+
+        def build_serialized_network(self, network, config):
+            return b"FAKE_TRT_ENGINE_BYTES"
+
+    fake_trt = types.SimpleNamespace(
+        __version__="10.4.0",
+        Logger=type("Logger", (), {"WARNING": 2, "__init__": lambda self, lvl: None}),
+        Builder=FakeBuilder,
+        OnnxParser=FakeParser,
+        NetworkDefinitionCreationFlag=types.SimpleNamespace(EXPLICIT_BATCH=0),
+        BuilderFlag=types.SimpleNamespace(FP16=1),
+        MemoryPoolType=types.SimpleNamespace(WORKSPACE=0),
+    )
+    monkeypatch.setitem(sys.modules, "tensorrt", fake_trt)
+    monkeypatch.setattr("ctlearn.inference.engines._is_cuda_available", lambda: True)
+    monkeypatch.setattr(
+        "ctlearn.inference.engines._query_cuda_identity",
+        lambda device_id: ("NVIDIA L40S", "sm_89"),
+    )
+
+
+def _write_test_subarray_file(path: Path, tel_id: int = 2) -> Path:
+    """Write a minimal SubarrayDescription HDF5 file for CLI subarray tests."""
+    lst1 = get_lst1_subarray_description()
+    sub = SubarrayDescription(
+        f"TestSubarrayTel{tel_id}",
+        tel_positions={tel_id: lst1.positions[1]},
+        tel_descriptions={tel_id: lst1.tel[1]},
+        reference_location=lst1.reference_location,
+    )
+    sub.to_hdf(path, overwrite=True)
+    return path
+
+
+def test_export_cli_aliases_and_tool_overwrite_inheritance(tmp_path):
+    """ExportCTLearnModel inherits Tool.overwrite and supports all dashed/underscore CLI aliases."""
+    assert "overwrite" not in ExportCTLearnModel.__dict__
+    assert ExportCTLearnModel.overwrite is Tool.overwrite
+
+    sub_path = _write_test_subarray_file(tmp_path / "subarray_tel2.h5", tel_id=2)
+    ckpt, _ = _save_tiny_checkpoint(tmp_path / "energy.pth", "energy")
+
+    # Verify --overwrite / --no-overwrite toggle inherited Tool.overwrite cleanly
+    t_yes = ExportCTLearnModel()
+    t_yes.initialize(["--overwrite"])
+    assert t_yes.overwrite is True
+    assert t_yes.trait_warning_handler.errors == []
+
+    t_no = ExportCTLearnModel()
+    t_no.initialize(["--overwrite", "--no-overwrite"])
+    assert t_no.overwrite is False
+    assert t_no.trait_warning_handler.errors == []
+
+    # Verify underscore alias parsing with zero unrecognized-alias warnings
+    t_under = ExportCTLearnModel()
+    t_under.initialize(
+        [
+            f"--model={ckpt}",
+            f"--subarray_file={sub_path}",
+            "--tel_id=2",
+            "--focal_length_choice=EQUIVALENT",
+            "--input_shape=2",
+            "--input_shape=64",
+            "--input_shape=64",
+            "--opset_version=18",
+            "--rtol=1e-2",
+            "--atol=1e-3",
+        ]
+    )
+    assert t_under.trait_warning_handler.errors == []
+    assert t_under.subarray_file == sub_path
+    assert t_under.tel_id == 2
+    assert t_under.focal_length_choice == FocalLengthKind.EQUIVALENT
+    assert t_under.input_shape == [2, 64, 64]
+    assert t_under.opset_version == 18
+    assert t_under.rtol == pytest.approx(1e-2)
+    assert t_under.atol == pytest.approx(1e-3)
+
+    # End-to-end CLI export using dashed aliases (--input-shape, --opset-version, --rtol, --atol)
+    out_shaped = tmp_path / "shaped.onnx"
+    tool_shaped = ExportCTLearnModel()
+    assert (
+        run_tool(
+            tool_shaped,
+            argv=[
+                f"--model={ckpt}",
+                f"--output={out_shaped}",
+                "--input-shape=2",
+                "--input-shape=64",
+                "--input-shape=64",
+                "--opset-version=18",
+                "--rtol=1e-2",
+                "--atol=1e-3",
+                "--no-overwrite",
+            ],
+            cwd=tmp_path,
+        )
+        == 0
+    )
+    assert tool_shaped.trait_warning_handler.errors == []
+    shaped_meta = read_onnx_metadata(out_shaped)
+    assert shaped_meta["input_shape"] == ["batch_size", 2, 64, 64]
+    assert onnx.load(str(out_shaped)).opset_import[0].version == 18
+
+    # End-to-end CLI export using --subarray-file, --tel-id, and --focal-length-choice
+    out_sub = tmp_path / "sub_embed.onnx"
+    tool_sub = ExportCTLearnModel()
+    assert (
+        run_tool(
+            tool_sub,
+            argv=[
+                f"--model={ckpt}",
+                f"--output={out_sub}",
+                f"--subarray-file={sub_path}",
+                "--tel-id=2",
+                "--focal-length-choice=EQUIVALENT",
+                "--embed-mapper",
+                "--overwrite",
+            ],
+            cwd=tmp_path,
+        )
+        == 0
+    )
+    assert tool_sub.trait_warning_handler.errors == []
+    assert read_onnx_metadata(out_sub)["embedded_mapper"] is True
+
+
+def test_export_cli_intermediate_onnx_overwrite_guard(tmp_path, monkeypatch):
+    """Exporting to .engine/.trt rejects existing intermediate .onnx when overwrite=False."""
+    ckpt, _ = _save_tiny_checkpoint(tmp_path / "energy.pth", "energy")
+
+    for suffix in (".engine", ".trt"):
+        stem = f"model_{suffix[1:]}"
+        intermediate_onnx = tmp_path / f"{stem}.onnx"
+        intermediate_onnx.write_bytes(b"KEEP_EXISTING_ONNX")
+        out_trt = tmp_path / f"{stem}{suffix}"
+
+        with pytest.raises(ToolConfigurationError, match="already exists"):
+            run_tool(
+                ExportCTLearnModel(),
+                argv=[
+                    f"--model={ckpt}",
+                    f"--output={out_trt}",
+                    "--input-shape=2",
+                    "--input-shape=64",
+                    "--input-shape=64",
+                ],
+                cwd=tmp_path,
+            )
+        assert intermediate_onnx.read_bytes() == b"KEEP_EXISTING_ONNX"
+        assert not out_trt.exists()
+
+    # With --overwrite, intermediate .onnx is replaced and .engine is built
+    _install_fake_trt_builder(monkeypatch)
+    out_engine = tmp_path / "model_engine.engine"
+    assert (
+        run_tool(
+            ExportCTLearnModel(),
+            argv=[
+                f"--model={ckpt}",
+                f"--output={out_engine}",
+                "--input-shape=2",
+                "--input-shape=64",
+                "--input-shape=64",
+                "--overwrite",
+            ],
+            cwd=tmp_path,
+        )
+        == 0
+    )
+    assert out_engine.exists()
+    assert read_onnx_metadata(tmp_path / "model_engine.onnx")["task_names"] == [
+        "energy"
+    ]
+
+
+def test_export_cli_provenance_registration(tmp_path, monkeypatch):
+    """ExportCTLearnModel registers model, task_models, subarray_file, and ONNX/TRT outputs in Provenance."""
+    sub_path = _write_test_subarray_file(tmp_path / "subarray_tel2.h5", tel_id=2)
+    single_ckpt, _ = _save_tiny_checkpoint(tmp_path / "single_energy.pth", "energy")
+    single_out = tmp_path / "single.onnx"
+    single_prov = tmp_path / "single.provenance.log"
+
+    Provenance().clear()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", MissingReferenceMetadata)
+        assert (
+            run_tool(
+                ExportCTLearnModel(),
+                argv=[
+                    f"--model={single_ckpt}",
+                    f"--subarray-file={sub_path}",
+                    "--tel-id=2",
+                    "--embed-mapper",
+                    f"--output={single_out}",
+                    f"--provenance-log={single_prov}",
+                    "--overwrite",
+                ],
+                cwd=tmp_path,
+            )
+            == 0
+        )
+    assert [w for w in caught if issubclass(w.category, MissingReferenceMetadata)] == []
+
+    prov_single = json.loads(single_prov.read_text(encoding="utf-8"))
+    assert len(prov_single) == 1
+    assert {(entry["url"], entry["role"]) for entry in prov_single[0]["input"]} >= {
+        (str(single_ckpt.resolve()), "Model"),
+        (str(sub_path.resolve()), "SubarrayDescription"),
+    }
+    assert {(entry["url"], entry["role"]) for entry in prov_single[0]["output"]} == {
+        (str(single_out.resolve()), "Model")
+    }
+
+    # Multi-task export + TensorRT engine output registers all task models and both outputs
+    _install_fake_trt_builder(monkeypatch)
+    task_ckpts = {
+        task: _save_tiny_checkpoint(tmp_path / f"multi_{task}.pth", task=task)[0]
+        for task in ("type", "energy", "cameradirection")
+    }
+    multi_engine = tmp_path / "multi_combined.engine"
+    multi_onnx = multi_engine.with_suffix(".onnx")
+    multi_prov = tmp_path / "multi.provenance.log"
+
+    Provenance().clear()
+    assert (
+        run_tool(
+            ExportCTLearnModel(),
+            argv=[
+                f"--type_model={task_ckpts['type']}",
+                f"--energy_model={task_ckpts['energy']}",
+                f"--cameradirection_model={task_ckpts['cameradirection']}",
+                f"--subarray-file={sub_path}",
+                "--tel-id=2",
+                "--embed-mapper",
+                f"--output={multi_engine}",
+                f"--provenance-log={multi_prov}",
+                "--overwrite",
+            ],
+            cwd=tmp_path,
+        )
+        == 0
+    )
+
+    prov_multi = json.loads(multi_prov.read_text(encoding="utf-8"))
+    assert len(prov_multi) == 1
+    multi_inputs = {(entry["url"], entry["role"]) for entry in prov_multi[0]["input"]}
+    for task_ckpt in task_ckpts.values():
+        assert (str(task_ckpt.resolve()), "Model") in multi_inputs
+    assert (str(sub_path.resolve()), "SubarrayDescription") in multi_inputs
+
+    multi_outputs = {(entry["url"], entry["role"]) for entry in prov_multi[0]["output"]}
+    assert multi_outputs == {
+        (str(multi_onnx.resolve()), "Model"),
+        (str(multi_engine.resolve()), "Model"),
+    }
+    Provenance().clear()
