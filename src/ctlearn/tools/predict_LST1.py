@@ -5,6 +5,7 @@ Predict the gammaness, energy and arrival direction from lstchain DL1 data.
 __all__ = ["LST1PredictionTool"]
 
 import atexit
+from time import perf_counter
 
 import numpy as np
 import tables
@@ -53,6 +54,13 @@ from dl1_data_handler.io.reader.base import TableQualityQuery
 from dl1_data_handler.io.reader.image import get_unmapped_image
 
 from ctlearn import __version__ as ctlearn_version
+from ctlearn.cli import (
+    install_tool_cli,
+    prediction_progress,
+    print_summary_panel,
+    restore_tool_cli,
+    run_cli,
+)
 from ctlearn.tools.utils import (
     FrameworkType,
     get_lst1_subarray_description,
@@ -243,6 +251,18 @@ class LST1PredictionTool(Tool):
 
     overwrite = Bool(help="Overwrite output file if it exists").tag(config=True)
 
+    quiet = Bool(
+        default_value=None,
+        allow_none=True,
+        help="Suppress terminal banner, live progress bars, and console output.",
+    ).tag(config=True)
+
+    show_banner = Bool(
+        default_value=True,
+        allow_none=False,
+        help="Display the CTLearn CLI banner at startup.",
+    ).tag(config=True)
+
     aliases = {
         ("i", "input_url"): "LST1PredictionTool.input_url",
         ("t", "type_model"): "LST1PredictionTool.load_type_model_from",
@@ -259,9 +279,6 @@ class LST1PredictionTool(Tool):
             {"LST1PredictionTool": {"overwrite": True}},
             "Overwrite existing files",
         ),
-    }
-
-    flags = {
         **flag(
             "dl1-features",
             "LST1PredictionTool.dl1_features",
@@ -280,6 +297,18 @@ class LST1PredictionTool(Tool):
             "Include dl2 subarray-event-wise data in the output file",
             "Exclude dl2 subarray-event-wise data in the output file",
         ),
+        **flag(
+            "quiet",
+            "LST1PredictionTool.quiet",
+            "Suppress banner, live progress bars, and console output",
+            "Enable banner, live progress bars, and console output",
+        ),
+        **flag(
+            "banner",
+            "LST1PredictionTool.show_banner",
+            "Display the CTLearn CLI banner",
+            "Hide the CTLearn CLI banner",
+        ),
     }
 
     classes = classes_with_traits(ImageMapper)
@@ -292,6 +321,10 @@ class LST1PredictionTool(Tool):
         sets up the configuration dictionary, configures the output file, and prepares the DataReader
         to ensure everything is ready before the core processing begins.
         """
+        self._cli_state = install_tool_cli(
+            self, quiet=self.quiet, show_banner=self.show_banner
+        )
+        self._cli_start_time = perf_counter()
         self.log.info("ctlearn version %s", ctlearn_version)
         # Validate the prefixes trait dictionary
         validate_trait_dict(self.prefixes, ["type", "energy", "cameradirection", "all"])
@@ -343,7 +376,7 @@ class LST1PredictionTool(Tool):
         )
         # Write the SubarrayDescription to the output file
         self.subarray.to_hdf(self.output_path, overwrite=self.overwrite)
-        self.log.info("SubarrayDescription was stored in '%s'", self.output_path)
+        self.log.debug("SubarrayDescription was stored in '%s'", self.output_path)
         # Initialize the Table data quality query
         self.quality_query = TableQualityQuery(parent=self)
         # Copy the pixel rotation of the camera geometry of the subarray in a variable
@@ -443,7 +476,7 @@ class LST1PredictionTool(Tool):
             f"{DL1_TEL_POINTING_GROUP}/tel_{self.tel_id:03d}",
             overwrite=self.overwrite,
         )
-        self.log.info(
+        self.log.debug(
             "DL1 telescope pointing table was stored in '%s' under '%s'",
             self.output_path,
             f"{DL1_TEL_POINTING_GROUP}/tel_{self.tel_id:03d}",
@@ -462,7 +495,7 @@ class LST1PredictionTool(Tool):
             DL1_TEL_TRIGGER_TABLE,
             overwrite=self.overwrite,
         )
-        self.log.info(
+        self.log.debug(
             "DL1 telescope trigger table was stored in '%s' under '%s'",
             self.output_path,
             DL1_TEL_TRIGGER_TABLE,
@@ -479,7 +512,7 @@ class LST1PredictionTool(Tool):
             DL1_SUBARRAY_TRIGGER_TABLE,
             overwrite=self.overwrite,
         )
-        self.log.info(
+        self.log.debug(
             "DL1 subarray trigger table was stored in '%s' under '%s'",
             self.output_path,
             DL1_SUBARRAY_TRIGGER_TABLE,
@@ -529,7 +562,7 @@ class LST1PredictionTool(Tool):
             f"{DL1_TEL_PARAMETERS_GROUP}/tel_{self.tel_id:03d}",
             overwrite=self.overwrite,
         )
-        self.log.info(
+        self.log.debug(
             "DL1 parameters table was stored in '%s' under '%s'",
             self.output_path,
             f"{DL1_TEL_PARAMETERS_GROUP}/tel_{self.tel_id:03d}",
@@ -544,75 +577,94 @@ class LST1PredictionTool(Tool):
         # Only select cosmic events for the prediction
         parameter_table = parameter_table[parameter_table["event_type"] == 32]
 
-        self.log.info("Starting the prediction...")
+        self.log.info("Starting prediction on %d event(s)...", self.table_length)
         event_id, tel_azimuth, tel_altitude, trigger_time = [], [], [], []
         prediction, energy, cam_coord_offset_x, cam_coord_offset_y = [], [], [], []
         classification_fvs, energy_fvs, direction_fvs = [], [], []
+        pred_start = perf_counter()
         # Iterate over the data in chunks based on the batch size
-        for start in range(0, self.table_length, self.batch_size):
-            stop = min(start + self.batch_size, self.table_length)
-            self.log.debug("Processing chunk from '%d' to '%d'.", start, stop - 1)
-            # Read the data
-            dl1_table = read_table(
-                self.input_url, self.image_table_path, start=start, stop=stop
-            )
-            # Join the dl1 table with the parameter table to perform quality selection
-            dl1_table = join(
-                left=dl1_table,
-                right=parameter_table,
-                keys=["event_id"],
-            )
-            dl1_table = join(
-                left=dl1_table,
-                right=trigger_table,
-                keys=["event_id"],
-            )
-            # Initialize a boolean mask to True for all events in the sliced dl1 table
-            passes_quality_checks = np.ones(len(dl1_table), dtype=bool)
-            # Quality selection based on the dl1b parameter
-            if self.quality_query:
-                passes_quality_checks = self.quality_query.get_table_mask(dl1_table)
-            # Apply the mask to filter events that are not fulfilling the quality criteria
-            dl1_table = dl1_table[passes_quality_checks]
-            if len(dl1_table) == 0:
-                self.log.debug("No events passed the quality selection.")
-                continue
-            data = []
-            for event in dl1_table:
-                # Get the unmapped image
-                image = get_unmapped_image(event, self.channels, self.transforms)
-                data.append(self.image_mapper.map_image(image))
-            input_data = np.array(data)
-
-            event_id.extend(dl1_table["event_id"].data)
-            tel_azimuth.extend(dl1_table["tel_az"].data)
-            tel_altitude.extend(dl1_table["tel_alt"].data)
-            trigger_time.extend(dl1_table["time"].mjd)
-            if self.load_type_model_from is not None:
-                fvs, preds = self._predict_batch(
-                    self.backbone_type, self.head_type, input_data
+        with prediction_progress(
+            description="Predicting LST-1 events", total=self.table_length
+        ) as (progress, task_id):
+            for start in range(0, self.table_length, self.batch_size):
+                stop = min(start + self.batch_size, self.table_length)
+                self.log.debug("Processing chunk from '%d' to '%d'.", start, stop - 1)
+                # Read the data
+                dl1_table = read_table(
+                    self.input_url, self.image_table_path, start=start, stop=stop
                 )
-                if self.framework_type == FrameworkType.PYTORCH:
-                    from scipy.special import softmax
-
-                    preds = softmax(preds, axis=1)
-                classification_fvs.extend(fvs)
-                prediction.extend(preds[:, 1])
-
-            if self.load_energy_model_from is not None:
-                fvs, preds = self._predict_batch(
-                    self.backbone_energy, self.head_energy, input_data
+                # Join the dl1 table with the parameter table to perform quality selection
+                dl1_table = join(
+                    left=dl1_table,
+                    right=parameter_table,
+                    keys=["event_id"],
                 )
-                energy_fvs.extend(fvs)
-                energy.extend(preds[:, 0])
-
-            if self.load_cameradirection_model_from is not None:
-                fvs, preds = self._predict_batch(
-                    self.backbone_direction, self.head_direction, input_data
+                dl1_table = join(
+                    left=dl1_table,
+                    right=trigger_table,
+                    keys=["event_id"],
                 )
-                direction_fvs.extend(fvs)
-                cam_coord_offset_x.extend(preds[:, 0])
-                cam_coord_offset_y.extend(preds[:, 1])
+                # Initialize a boolean mask to True for all events in the sliced dl1 table
+                passes_quality_checks = np.ones(len(dl1_table), dtype=bool)
+                # Quality selection based on the dl1b parameter
+                if self.quality_query:
+                    passes_quality_checks = self.quality_query.get_table_mask(dl1_table)
+                # Apply the mask to filter events that are not fulfilling the quality criteria
+                dl1_table = dl1_table[passes_quality_checks]
+                if len(dl1_table) == 0:
+                    self.log.debug("No events passed the quality selection.")
+                    progress.update(task_id, advance=stop - start)
+                    continue
+                data = []
+                for event in dl1_table:
+                    # Get the unmapped image
+                    image = get_unmapped_image(event, self.channels, self.transforms)
+                    data.append(self.image_mapper.map_image(image))
+                input_data = np.array(data)
+
+                event_id.extend(dl1_table["event_id"].data)
+                tel_azimuth.extend(dl1_table["tel_az"].data)
+                tel_altitude.extend(dl1_table["tel_alt"].data)
+                trigger_time.extend(dl1_table["time"].mjd)
+                if self.load_type_model_from is not None:
+                    fvs, preds = self._predict_batch(
+                        self.backbone_type, self.head_type, input_data
+                    )
+                    if self.framework_type == FrameworkType.PYTORCH:
+                        from scipy.special import softmax
+
+                        preds = softmax(preds, axis=1)
+                    classification_fvs.extend(fvs)
+                    prediction.extend(preds[:, 1])
+
+                if self.load_energy_model_from is not None:
+                    fvs, preds = self._predict_batch(
+                        self.backbone_energy, self.head_energy, input_data
+                    )
+                    energy_fvs.extend(fvs)
+                    energy.extend(preds[:, 0])
+
+                if self.load_cameradirection_model_from is not None:
+                    fvs, preds = self._predict_batch(
+                        self.backbone_direction, self.head_direction, input_data
+                    )
+                    direction_fvs.extend(fvs)
+                    cam_coord_offset_x.extend(preds[:, 0])
+                    cam_coord_offset_y.extend(preds[:, 1])
+
+                progress.update(task_id, advance=stop - start)
+
+        pred_elapsed = perf_counter() - pred_start
+        self._n_predicted_events = len(event_id)
+        self._prediction_throughput = (
+            self.table_length / pred_elapsed if pred_elapsed > 0 else 0.0
+        )
+        self.log.info(
+            "Processed %d event(s) (%d passed quality cuts, %.1f ev/s); writing DL2 output...",
+            self.table_length,
+            self._n_predicted_events,
+            self._prediction_throughput,
+        )
 
         # Create the prediction tables
         example_identifiers = Table(
@@ -669,7 +721,7 @@ class LST1PredictionTool(Tool):
                     f"{DL2_TEL_PARTICLETYPE_GROUP}/{self.prefixes['type']}/tel_{self.tel_id:03d}",
                     overwrite=self.overwrite,
                 )
-                self.log.info(
+                self.log.debug(
                     "DL2 prediction data was stored in '%s' under '%s'",
                     self.output_path,
                     f"{DL2_TEL_PARTICLETYPE_GROUP}/{self.prefixes['type']}/tel_{self.tel_id:03d}",
@@ -694,7 +746,7 @@ class LST1PredictionTool(Tool):
                     f"{DL2_SUBARRAY_PARTICLETYPE_GROUP}/{self.prefixes['type']}",
                     overwrite=self.overwrite,
                 )
-                self.log.info(
+                self.log.debug(
                     "DL2 prediction data was stored in '%s' under '%s'",
                     self.output_path,
                     f"{DL2_SUBARRAY_PARTICLETYPE_GROUP}/{self.prefixes['type']}",
@@ -756,7 +808,7 @@ class LST1PredictionTool(Tool):
                     f"{DL2_TEL_ENERGY_GROUP}/{self.prefixes['energy']}/tel_{self.tel_id:03d}",
                     overwrite=self.overwrite,
                 )
-                self.log.info(
+                self.log.debug(
                     "DL2 prediction data was stored in '%s' under '%s'",
                     self.output_path,
                     f"{DL2_TEL_ENERGY_GROUP}/{self.prefixes['energy']}/tel_{self.tel_id:03d}",
@@ -781,7 +833,7 @@ class LST1PredictionTool(Tool):
                     f"{DL2_SUBARRAY_ENERGY_GROUP}/{self.prefixes['energy']}",
                     overwrite=self.overwrite,
                 )
-                self.log.info(
+                self.log.debug(
                     "DL2 prediction data was stored in '%s' under '%s'",
                     self.output_path,
                     f"{DL2_SUBARRAY_ENERGY_GROUP}/{self.prefixes['energy']}",
@@ -891,7 +943,7 @@ class LST1PredictionTool(Tool):
                     f"{DL2_TEL_GEOMETRY_GROUP}/{self.prefixes['cameradirection']}/tel_{self.tel_id:03d}",
                     overwrite=self.overwrite,
                 )
-                self.log.info(
+                self.log.debug(
                     "DL2 prediction data was stored in '%s' under '%s'",
                     self.output_path,
                     f"{DL2_TEL_GEOMETRY_GROUP}/{self.prefixes['cameradirection']}/tel_{self.tel_id:03d}",
@@ -916,7 +968,7 @@ class LST1PredictionTool(Tool):
                     f"{DL2_SUBARRAY_GEOMETRY_GROUP}/{self.prefixes['cameradirection']}",
                     overwrite=self.overwrite,
                 )
-                self.log.info(
+                self.log.debug(
                     "DL2 prediction data was stored in '%s' under '%s'",
                     self.output_path,
                     f"{DL2_SUBARRAY_GEOMETRY_GROUP}/{self.prefixes['cameradirection']}",
@@ -966,7 +1018,7 @@ class LST1PredictionTool(Tool):
                 f"{DL1_TEL_GROUP}/features/{self.prefixes['all']}/tel_{self.tel_id:03d}",
                 overwrite=self.overwrite,
             )
-            self.log.info(
+            self.log.debug(
                 "DL1 feature vectors was stored in '%s' under '%s'",
                 self.output_path,
                 f"{DL1_TEL_GROUP}/features/{self.prefixes['all']}/tel_{self.tel_id:03d}",
@@ -979,7 +1031,36 @@ class LST1PredictionTool(Tool):
         This method writes provenance data (such as configuration and execution context)
         to the output file, finalizes tables, and ensures all file handlers are safely closed.
         """
+        active_tasks = [
+            task
+            for task, path in (
+                ("type", self.load_type_model_from),
+                ("energy", self.load_energy_model_from),
+                ("cameradirection", self.load_cameradirection_model_from),
+            )
+            if path is not None
+        ]
+        framework = getattr(self, "framework_type", None)
+        summary_rows = [
+            ("Tool", self.name),
+            ("Framework", framework.value if framework is not None else "unknown"),
+            ("Tasks", ", ".join(active_tasks) if active_tasks else "none"),
+            (
+                "Events",
+                f"{getattr(self, '_n_predicted_events', 0)}/{getattr(self, 'table_length', 0)}",
+            ),
+        ]
+        throughput = getattr(self, "_prediction_throughput", None)
+        if throughput is not None:
+            summary_rows.append(("Throughput", f"{throughput:.1f} ev/s"))
+        start_time = getattr(self, "_cli_start_time", None)
+        if start_time is not None:
+            elapsed = perf_counter() - start_time
+            summary_rows.append(("Duration", f"{elapsed:.2f}s"))
+        summary_rows.append(("Output", str(self.output_path)))
+        print_summary_panel("LST-1 Prediction Summary", summary_rows)
         self.log.info("Tool is shutting down")
+        restore_tool_cli(getattr(self, "_cli_state", None))
 
     def _predict_batch(self, backbone, head, input_data):
         """
@@ -1164,9 +1245,7 @@ def main():
     This function instantiates the Tool class and invokes its `run()` method,
     which sequentially executes the `setup()`, `start()`, and `finish()` methods.
     """
-    # Run the tool
-    tool = LST1PredictionTool()
-    tool.run()
+    run_cli(LST1PredictionTool)
 
 
 if __name__ == "__main__":

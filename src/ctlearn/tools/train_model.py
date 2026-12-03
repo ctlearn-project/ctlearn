@@ -23,10 +23,12 @@ from ctapipe.core.traits import (
     Path,
     Unicode,
     classes_with_traits,
+    flag,
 )
 from dl1_data_handler.io.reader.base import DLDataReader
 
 from ctlearn import __version__ as ctlearn_version
+from ctlearn.cli import install_tool_cli, restore_tool_cli
 from ctlearn.core.model import CTLearnModel
 from ctlearn.tools.utils import validate_trait_dict
 
@@ -228,6 +230,18 @@ class TrainCTLearnModel(Tool):
         ),
     ).tag(config=True)
 
+    quiet = Bool(
+        default_value=None,
+        allow_none=True,
+        help="Suppress terminal banner, live progress bars, and console output.",
+    ).tag(config=True)
+
+    show_banner = Bool(
+        default_value=True,
+        allow_none=False,
+        help="Display the CTLearn CLI banner at startup.",
+    ).tag(config=True)
+
     aliases = {
         "signal": "TrainCTLearnModel.input_dir_signal",
         "background": "TrainCTLearnModel.input_dir_background",
@@ -244,6 +258,21 @@ class TrainCTLearnModel(Tool):
         ("o", "output"): "TrainCTLearnModel.output_dir",
     }
 
+    flags = {
+        **flag(
+            "quiet",
+            "TrainCTLearnModel.quiet",
+            "Suppress banner, live progress bars, and console output",
+            "Enable banner, live progress bars, and console output",
+        ),
+        **flag(
+            "banner",
+            "TrainCTLearnModel.show_banner",
+            "Display the CTLearn CLI banner",
+            "Hide the CTLearn CLI banner",
+        ),
+    }
+
     classes = classes_with_traits(CTLearnModel) + classes_with_traits(DLDataReader)
 
     def setup(self):
@@ -254,6 +283,9 @@ class TrainCTLearnModel(Tool):
         sets up the configuration dictionary, configures the output file, and prepares the DataReader
         to ensure everything is ready before the core processing begins.
         """
+        self._cli_state = install_tool_cli(
+            self, quiet=self.quiet, show_banner=self.show_banner
+        )
         self.log.info("ctlearn version %s", ctlearn_version)
         for option, path in (
             ("--tensorboard-train-log", self.tensorboard_train_log_path),
@@ -390,6 +422,7 @@ class TrainCTLearnModel(Tool):
         self._copy_outputs_to_custom_paths()
         self._write_config_file()
         self.log.info("Tool is shutting down")
+        restore_tool_cli(getattr(self, "_cli_state", None))
 
     def _copy_outputs_to_custom_paths(self):
         """Copy selected outputs to their custom paths."""

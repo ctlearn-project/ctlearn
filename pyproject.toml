@@ -39,6 +39,7 @@ dependencies = [
     "pydot",
     "pytorch-lightning",
     "pyyaml",
+    "rich>=13.0",
     "setuptools",
     "tensorboard",
     "tensorflow>=2.18; sys_platform == 'darwin' and python_version < '3.13'",

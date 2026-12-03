@@ -48,6 +48,7 @@ test/
 *.txt
 *.sh
 output*
+!src/ctlearn/cli/output.py
 config*
 !docs/source/config/
 !docs/source/config/*.json
