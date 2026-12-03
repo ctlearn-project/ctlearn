@@ -5,21 +5,24 @@ Predict the gammaness, energy and arrival direction from lstchain DL1 data.
 __all__ = ["LST1PredictionTool"]
 
 import atexit
+import uuid
 import weakref
 
+import ctao_datamodel.models.dataproducts as dp
 import numpy as np
 import tables
 from astropy import units as u
 from astropy.coordinates import AltAz, SkyCoord
 from astropy.table import Table, setdiff, vstack
 from astropy.time import Time
+from ctao_datamodel.models.common import SiteID
 from ctapipe.containers import (
     ParticleClassificationContainer,
     ReconstructedEnergyContainer,
     ReconstructedGeometryContainer,
 )
 from ctapipe.coordinates import CameraFrame
-from ctapipe.core import Tool
+from ctapipe.core import Provenance, Tool
 from ctapipe.core.expression_engine import ExpressionError
 from ctapipe.core.tool import ToolConfigurationError
 from ctapipe.core.traits import (
@@ -36,24 +39,39 @@ from ctapipe.core.traits import (
 )
 from ctapipe.instrument.optics import FocalLengthKind
 from ctapipe.io import read_table, write_table
+from ctapipe.io.datalevels import DataLevel
+from ctapipe.io.datawriter import DATA_MODEL_VERSION
 from ctapipe.io.hdf5dataformat import (
     DL1_SUBARRAY_TRIGGER_TABLE,
     DL1_TEL_GROUP,
+    DL1_TEL_IMAGES_GROUP,
     DL1_TEL_PARAMETERS_GROUP,
     DL1_TEL_POINTING_GROUP,
     DL1_TEL_TRIGGER_TABLE,
+    DL2_EVENT_STATISTICS_GROUP,
     DL2_SUBARRAY_ENERGY_GROUP,
     DL2_SUBARRAY_GEOMETRY_GROUP,
+    DL2_SUBARRAY_GROUP,
     DL2_SUBARRAY_PARTICLETYPE_GROUP,
     DL2_TEL_ENERGY_GROUP,
     DL2_TEL_GEOMETRY_GROUP,
+    DL2_TEL_GROUP,
     DL2_TEL_PARTICLETYPE_GROUP,
+)
+from ctapipe.io.metadata import (
+    Contact,
+    activity_from_provenance,
+    read_ctao_metadata,
+    to_ctao_data_level,
+    write_product_metadata_hdf5,
 )
 from ctapipe.reco.utils import add_defaults_and_meta
 from dl1_data_handler.core.mapper.image import ImageMapper
 from dl1_data_handler.io.reader.base import TableQualityQuery
+from pydantic import ValidationError
 
 from ctlearn import __version__ as ctlearn_version
+from ctlearn import get_repository_url
 from ctlearn.io.fast_lst1 import (
     FastImageMapper,
     get_unmapped_images_batch,
@@ -316,7 +334,11 @@ class LST1PredictionTool(Tool):
         sets up the configuration dictionary, configures the output file, and prepares the DataReader
         to ensure everything is ready before the core processing begins.
         """
+        self.activity_start_time = Time.now()
         self.log.info("ctlearn version %s", ctlearn_version)
+        if self.input_url is None:
+            raise ToolConfigurationError("input_url must be specified.")
+        Provenance().add_input_file(self.input_url, role="DL1/Event", add_meta=False)
         # Validate the prefixes trait dictionary
         validate_trait_dict(self.prefixes, ["type", "energy", "cameradirection", "all"])
         # Save dl1 image and parameters tree schemas and tel id for easy access
@@ -333,6 +355,9 @@ class LST1PredictionTool(Tool):
         self.framework_type, self.num_devices, self.strategy, self.device = (
             setup_framework(model_paths)
         )
+        for model_path in model_paths:
+            if model_path is not None:
+                Provenance().add_input_file(model_path, role="Model", add_meta=False)
         self.log.info("Framework selected: %s", self.framework_type.value)
         if self.framework_type == FrameworkType.KERAS:
             atexit.register(self.strategy._extended._collective_ops._lock.locked)  # type: ignore
@@ -370,6 +395,7 @@ class LST1PredictionTool(Tool):
             "peak_time_offset": 0,
         }
         with tables.open_file(self.input_url) as input_file:
+            self._is_input_simulation = "/simulation" in input_file.root
             img_node = input_file.get_node(self.image_table_path)
             self.table_length = len(img_node)
             img_table_v_attrs = img_node._v_attrs
@@ -448,6 +474,7 @@ class LST1PredictionTool(Tool):
         all_identifiers.meta = {}
         if self.override_obs_id is not None:
             all_identifiers["obs_id"] = self.override_obs_id
+        self.obs_ids = np.unique(all_identifiers["obs_id"].data)
         self.obs_id = all_identifiers["obs_id"][0]
         parameter_table = all_identifiers.copy()
         tel_az = u.Quantity(parameter_table["az_tel"], unit=u.rad)
@@ -627,6 +654,7 @@ class LST1PredictionTool(Tool):
         if len(nonexample_identifiers) > 0:
             nonexample_identifiers.sort(TELESCOPE_EVENT_KEYS)
         # Create the feature vector table
+        self._written_stats_paths = set()
         feature_vector_table = example_identifiers.copy()
         fvs_columns_list, fvs_shapes_list = [], []
         if self.load_type_model_from is not None:
@@ -698,6 +726,7 @@ class LST1PredictionTool(Tool):
                     self.output_path,
                     f"{DL2_SUBARRAY_PARTICLETYPE_GROUP}/{self.prefixes['type']}",
                 )
+            self._write_dl2_event_statistics("type")
             # Adding the feature vectors for the classification
             if self.dl1_features and classification_fvs is not None:
                 is_valid_col = ~np.isnan(np.min(classification_fvs, axis=1), dtype=bool)
@@ -787,6 +816,7 @@ class LST1PredictionTool(Tool):
                     self.output_path,
                     f"{DL2_SUBARRAY_ENERGY_GROUP}/{self.prefixes['energy']}",
                 )
+            self._write_dl2_event_statistics("energy")
             # Adding the feature vectors for the energy regression
             if self.dl1_features and energy_fvs is not None:
                 is_valid_col = ~np.isnan(np.min(energy_fvs, axis=1), dtype=bool)
@@ -928,6 +958,7 @@ class LST1PredictionTool(Tool):
                     self.output_path,
                     f"{DL2_SUBARRAY_GEOMETRY_GROUP}/{self.prefixes['cameradirection']}",
                 )
+            self._write_dl2_event_statistics("cameradirection")
             # Adding the feature vectors for the arrival direction regression
             if self.dl1_features and direction_fvs is not None:
                 is_valid_col = ~np.isnan(np.min(direction_fvs, axis=1), dtype=bool)
@@ -965,6 +996,7 @@ class LST1PredictionTool(Tool):
                 is_valid_col,
                 name=f"{self.prefixes['all']}_tel_is_valid",
             )
+            feature_vector_table.sort(TELESCOPE_EVENT_KEYS)
             # Save the prediction to the output file
             write_table(
                 feature_vector_table,
@@ -982,10 +1014,221 @@ class LST1PredictionTool(Tool):
         """
         Perform final cleanup and save metadata after the core logic completes.
 
-        This method writes provenance data (such as configuration and execution context)
-        to the output file, finalizes tables, and ensures all file handlers are safely closed.
+        This method writes CTAO product metadata and output provenance to the
+        output file, finalizes tables, and ensures all file handlers are safely closed.
         """
+        self._write_product_metadata()
+        output_role = (
+            "DL2/Event" if (self.dl2_subarray or self.dl2_telescope) else "DL1/Event"
+        )
+        Provenance().add_output_file(self.output_path, role=output_role)
         self.log.info("Tool is shutting down")
+
+    def _write_dl2_event_statistics(self, reco_task):
+        """Store quality-query statistics for ``reco_task`` in the output file."""
+        stats_path = f"{DL2_EVENT_STATISTICS_GROUP}/{self.prefixes[reco_task]}"
+        written = getattr(self, "_written_stats_paths", None)
+        if written is not None and stats_path in written:
+            return
+        write_table(
+            self.quality_query.to_table(functions=True),
+            self.output_path,
+            stats_path,
+            overwrite=self.overwrite,
+        )
+        if written is not None:
+            written.add(stats_path)
+        self.log.info(
+            "DL2 service telescope event statistics data was stored in '%s' under '%s'",
+            self.output_path,
+            stats_path,
+        )
+
+    def _get_data_levels(self, h5_file) -> list[DataLevel]:
+        """Return the ctapipe data levels present in the output HDF5 file."""
+        data_levels = []
+        if DL1_TEL_IMAGES_GROUP in h5_file.root:
+            data_levels.append(DataLevel.DL1_IMAGES)
+        if DL1_TEL_PARAMETERS_GROUP in h5_file.root:
+            data_levels.append(DataLevel.DL1_PARAMETERS)
+        if (self.dl2_subarray and DL2_SUBARRAY_GROUP in h5_file.root) or (
+            self.dl2_telescope and DL2_TEL_GROUP in h5_file.root
+        ):
+            data_levels.append(DataLevel.DL2)
+        if not data_levels:
+            raise ValueError(f"No data levels found in output file {self.output_path}")
+        return data_levels
+
+    def _get_processing_sublevel(self, h5_file) -> dp.ProcessingSublevel | None:
+        """Return the CTAO processing-sublevel flags present in the output file."""
+        sublevel = dp.ProcessingSublevel(0)
+        if DL1_TEL_IMAGES_GROUP in h5_file.root:
+            sublevel |= dp.ProcessingSublevel.IMAGES
+        if DL1_TEL_PARAMETERS_GROUP in h5_file.root:
+            sublevel |= dp.ProcessingSublevel.PARAMETERS
+        dl2_sublevels = (
+            (
+                dp.ProcessingSublevel.GEOMETRY,
+                DL2_SUBARRAY_GEOMETRY_GROUP,
+                DL2_TEL_GEOMETRY_GROUP,
+            ),
+            (
+                dp.ProcessingSublevel.ENERGY,
+                DL2_SUBARRAY_ENERGY_GROUP,
+                DL2_TEL_ENERGY_GROUP,
+            ),
+            (
+                dp.ProcessingSublevel.GAMMANESS,
+                DL2_SUBARRAY_PARTICLETYPE_GROUP,
+                DL2_TEL_PARTICLETYPE_GROUP,
+            ),
+        )
+        for sublevel_flag, subarray_group, telescope_group in dl2_sublevels:
+            has_subarray = self.dl2_subarray and subarray_group in h5_file.root
+            has_telescope = self.dl2_telescope and telescope_group in h5_file.root
+            if has_subarray or has_telescope:
+                sublevel |= sublevel_flag
+        return sublevel or None
+
+    def _get_subarray_location_and_site(
+        self,
+    ) -> tuple[dp.GeodeticEarthLocation | None, SiteID | None]:
+        """Extract CTAO geodetic location and site ID from ``self.subarray``."""
+        location = self.subarray.reference_location
+        if location is None:
+            return None, None
+        lon = location.lon.to(u.deg)
+        lat = location.lat.to(u.deg)
+        height = location.height.to(u.m)
+        if not np.all(np.isfinite([lon.value, lat.value, height.value])):
+            return None, None
+        if np.isclose(lon.value, 0.0, rtol=0.0, atol=1e-10) and np.isclose(
+            lat.value, 0.0, rtol=0.0, atol=1e-10
+        ):
+            return None, None
+        geodetic_location = dp.GeodeticEarthLocation(
+            longitude=lon,
+            latitude=lat,
+            height=height,
+        )
+        site_id = SiteID.CTAO_NORTH if lat.value > 0 else SiteID.CTAO_SOUTH
+        return geodetic_location, site_id
+
+    def _build_activity_metadata(self, creation_time: Time) -> dp.Activity:
+        """Build CTAO Activity metadata for the current CTLearn execution."""
+        try:
+            repo_url = get_repository_url()
+        except LookupError:
+            repo_url = "https://github.com/ctlearn-project/ctlearn"
+        software = dp.Software(
+            name="ctlearn",
+            version=ctlearn_version,
+            url=repo_url,
+        )
+        current_activity = Provenance().current_activity
+        if current_activity is not None:
+            activity = activity_from_provenance(current_activity)
+            activity.name = self.name
+            activity.software = software
+            return activity
+        return dp.Activity(
+            process=dp.ObservatoryProcess.DATA_PROCESSING,
+            name=self.name,
+            id=uuid.uuid4(),
+            start=getattr(self, "activity_start_time", creation_time),
+            end=creation_time,
+            software=software,
+            configuration_id="",
+        )
+
+    def _write_product_metadata(self):
+        """Construct and write CTAO ProductMetadata to the output HDF5 file."""
+        creation_time = Time.now()
+        activity = self._build_activity_metadata(creation_time)
+        geodetic_location, site_id = self._get_subarray_location_and_site()
+        obs_ids = getattr(self, "obs_ids", None)
+        obs_id = int(obs_ids[0]) if obs_ids is not None and len(obs_ids) == 1 else None
+        is_single_tel = len(self.subarray.tel_ids) == 1
+        single_tel_id = int(self.subarray.tel_ids[0]) if is_single_tel else None
+
+        try:
+            base_metadata = read_ctao_metadata(self.input_url)
+        except (OSError, ValueError, KeyError, ValidationError):
+            base_metadata = None
+
+        with tables.open_file(self.output_path, mode="r+") as h5_file:
+            data_level = to_ctao_data_level(self._get_data_levels(h5_file))
+            sublevel_id = self._get_processing_sublevel(h5_file)
+
+            if base_metadata is not None:
+                product = base_metadata.model_copy(deep=True)
+                product.creation_time = creation_time
+                product.data.level = data_level
+                product.instance.id = uuid.uuid4()
+                product.instance.obs_id = obs_id
+                product.instance.sublevel_id = sublevel_id
+                if product.instance.site_id is None and site_id is not None:
+                    product.instance.site_id = site_id
+                if product.instance.ae_class is None and is_single_tel:
+                    product.instance.ae_class = dp.ArrayElementClass.TEL
+                    product.instance.ae_id = single_tel_id
+                if geodetic_location is not None:
+                    if product.observation is None:
+                        product.observation = dp.Observation(location=geodetic_location)
+                    elif product.observation.location is None:
+                        product.observation = product.observation.model_copy(
+                            update={"location": geodetic_location}
+                        )
+                product.activity = activity
+                product = dp.Product.model_validate(product.model_dump(mode="python"))
+            else:
+                is_simulation = getattr(self, "_is_input_simulation", False)
+                product = dp.Product(
+                    description=f"LST-1 {data_level.value} data product",
+                    creation_time=creation_time,
+                    data=dp.ProductType(
+                        level=data_level,
+                        division=dp.DataDivision.EVENT,
+                        association=dp.DataAssociation.SUBARRAY,
+                        type=(
+                            dp.DataType.OBSERVATION_SIM
+                            if is_simulation
+                            else dp.DataType.OBSERVATION
+                        ),
+                    ),
+                    instance=dp.InstanceIdentifier(
+                        id=uuid.uuid4(),
+                        obs_id=obs_id,
+                        sublevel_id=sublevel_id,
+                        facility_name=(
+                            dp.FacilityName.SIMULATED_CTAO
+                            if is_simulation
+                            else dp.FacilityName.CTAO
+                        ),
+                        site_id=site_id,
+                        ae_class=(dp.ArrayElementClass.TEL if is_single_tel else None),
+                        ae_id=single_tel_id,
+                    ),
+                    curation=dp.Curation(),
+                    model=dp.DataModel(
+                        name="ctapipe",
+                        version=DATA_MODEL_VERSION,
+                        url=None,
+                    ),
+                    contact=Contact().to_model(),
+                    activity=activity,
+                    observation=(
+                        dp.Observation(location=geodetic_location)
+                        if geodetic_location is not None
+                        else None
+                    ),
+                )
+
+            write_product_metadata_hdf5(
+                product=product,
+                h5file=h5_file,
+                remove_legacy=True,
+            )
 
     def _effective_macro_chunk_size(self):
         """Return macro-block size aligned to ``batch_size`` when appropriate."""

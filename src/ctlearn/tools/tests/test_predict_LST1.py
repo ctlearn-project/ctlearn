@@ -1,20 +1,27 @@
 import shutil
+from os.path import abspath
 
+import ctao_datamodel.models.dataproducts as dp
 import numpy as np
 import pytest
 import tables
 from astropy.table import Column
-from ctapipe.core import run_tool
+from ctao_datamodel.models.common import SiteID
+from ctapipe.core import Provenance, run_tool
 from ctapipe.core.tool import ToolConfigurationError
 from ctapipe.io import TableLoader, read_table, write_table
 from ctapipe.io.hdf5dataformat import (
     DL1_TEL_GROUP,
+    DL2_EVENT_STATISTICS_GROUP,
     DL2_TEL_ENERGY_GROUP,
     DL2_TEL_PARTICLETYPE_GROUP,
 )
+from ctapipe.io.metadata import read_ctao_metadata, write_product_metadata_hdf5
+from ctapipe.tools.merge import MergeTool
 from dl1_data_handler.io.reader.image import get_unmapped_image
 from traitlets.config.loader import Config
 
+from ctlearn import __version__ as ctlearn_version
 from ctlearn.conftest import MODEL_FILE_FORMATS, _create_mock_lst1_dl1_file
 from ctlearn.tools import LST1PredictionTool
 
@@ -273,6 +280,20 @@ def test_lst1_fast_pipeline_parity_and_filtering(
             assert np.isnan(row_t["CTLearnClassifier_tel_prediction"])
             assert np.isnan(val_e)
 
+    if dl1_features:
+        feature_table = read_table(
+            out_fast, f"{DL1_TEL_GROUP}/features/CTLearn/tel_001"
+        )
+        assert len(feature_table) == len(dl2_type)
+        assert np.array_equal(feature_table["obs_id"], dl2_type["obs_id"])
+        assert np.array_equal(feature_table["event_id"], dl2_type["event_id"])
+        assert np.array_equal(feature_table["tel_id"], dl2_type["tel_id"])
+        assert np.all(feature_table["event_id"][:-1] <= feature_table["event_id"][1:])
+        assert np.array_equal(
+            feature_table["CTLearn_tel_is_valid"],
+            dl2_type["CTLearnClassifier_tel_is_valid"],
+        )
+
     # Verify image-table quality fallback when a criterion references selected_gain_channel
     if not dl1_features:
         out_fb = tmp_path / f"fb_{framework}.dl2.h5"
@@ -475,3 +496,245 @@ def test_lst1_prediction_model_cache_reuse(
         atol=1e-6,
         equal_nan=True,
     )
+
+
+def test_lst1_ctao_metadata_provenance_and_merge(
+    tmp_path, ctlearn_trained_dl1_mono_models, mock_lst1_dl1_file
+):
+    """Verify CTAO ProductMetadata, Provenance, DL2 event stats, and ctapipe-merge support."""
+    type_model = ctlearn_trained_dl1_mono_models["PyTorch_LST_type"]
+    energy_model = ctlearn_trained_dl1_mono_models["PyTorch_LST_energy"]
+    dir_model = ctlearn_trained_dl1_mono_models["PyTorch_LST_cameradirection"]
+
+    out_101 = tmp_path / "obs_101.dl2.h5"
+    out_102 = tmp_path / "obs_102.dl2.h5"
+    common_argv = [
+        f"--input_url={mock_lst1_dl1_file}",
+        "--LST1PredictionTool.batch_size=2",
+        "--LST1PredictionTool.channels=cleaned_image",
+        "--LST1PredictionTool.channels=cleaned_relative_peak_time",
+        "--LST1PredictionTool.image_mapper_type=BilinearMapper",
+        f"--type_model={type_model}",
+        f"--energy_model={energy_model}",
+        f"--cameradirection_model={dir_model}",
+        "--dl1-features",
+        "--dl2-telescope",
+        "--overwrite",
+    ]
+
+    Provenance().clear()
+    assert (
+        run_tool(
+            LST1PredictionTool(),
+            argv=common_argv
+            + [
+                f"--output={out_101}",
+                "--LST1PredictionTool.override_obs_id=101",
+            ],
+            cwd=tmp_path,
+        )
+        == 0
+    )
+
+    prov_101 = Provenance().finished_activities[-1].provenance
+    input_entries = {(item["url"], item["role"]) for item in prov_101["input"]}
+    output_entries = {(item["url"], item["role"]) for item in prov_101["output"]}
+    assert (abspath(mock_lst1_dl1_file), "DL1/Event") in input_entries
+    for model_path in (type_model, energy_model, dir_model):
+        assert (abspath(model_path), "Model") in input_entries
+    assert (abspath(out_101), "DL2/Event") in output_entries
+    assert prov_101["output"][-1]["reference_meta"] is not None
+
+    meta_101 = read_ctao_metadata(out_101)
+    assert meta_101.data.level == dp.DataLevel.DL2
+    assert meta_101.data.type == dp.DataType.OBSERVATION
+    assert meta_101.instance.obs_id == 101
+    assert meta_101.instance.site_id == SiteID.CTAO_NORTH
+    assert meta_101.instance.ae_class == dp.ArrayElementClass.TEL
+    assert meta_101.instance.ae_id == 1
+    assert meta_101.instance.sublevel_id == (
+        dp.ProcessingSublevel.PARAMETERS
+        | dp.ProcessingSublevel.GEOMETRY
+        | dp.ProcessingSublevel.ENERGY
+        | dp.ProcessingSublevel.GAMMANESS
+    )
+    assert meta_101.activity is not None
+    assert meta_101.activity.name == "ctlearn-predict-LST1"
+    assert meta_101.activity.software is not None
+    assert meta_101.activity.software.name == "ctlearn"
+    assert meta_101.activity.software.version == ctlearn_version
+    with tables.open_file(out_101, mode="r") as h5f:
+        assert "observation.location.latitude" in h5f.root._v_attrs
+        assert "observation.location.longitude" in h5f.root._v_attrs
+        assert "observation.location.height" in h5f.root._v_attrs
+
+    for prefix in (
+        "CTLearnClassifier",
+        "CTLearnRegressor",
+        "CTLearnCameraReconstructor",
+    ):
+        stats_tbl = read_table(out_101, f"{DL2_EVENT_STATISTICS_GROUP}/{prefix}")
+        assert "criteria" in stats_tbl.colnames
+        assert "counts" in stats_tbl.colnames
+        assert "cumulative_counts" in stats_tbl.colnames
+        assert "func" in stats_tbl.colnames
+        assert stats_tbl["criteria"][0] == "TOTAL"
+        assert int(stats_tbl["counts"][0]) == 4
+
+    assert (
+        run_tool(
+            LST1PredictionTool(),
+            argv=common_argv
+            + [
+                f"--output={out_102}",
+                "--LST1PredictionTool.override_obs_id=102",
+            ],
+            cwd=tmp_path,
+        )
+        == 0
+    )
+
+    merged_file = tmp_path / "merged_lst1.dl2.h5"
+    assert (
+        run_tool(
+            MergeTool(),
+            argv=[
+                str(out_101),
+                str(out_102),
+                f"--output={merged_file}",
+                "--overwrite",
+            ],
+            cwd=tmp_path,
+        )
+        == 0
+    )
+    assert merged_file.exists()
+
+    merged_meta = read_ctao_metadata(merged_file)
+    assert merged_meta.data.level == dp.DataLevel.DL2
+    assert merged_meta.instance.obs_id is None
+    with TableLoader(merged_file, focal_length_choice="EFFECTIVE") as loader:
+        sub_events = loader.read_subarray_events(dl2=True)
+        assert len(sub_events) == 8
+        assert set(sub_events["obs_id"].tolist()) == {101, 102}
+    merged_stats = read_table(
+        merged_file, f"{DL2_EVENT_STATISTICS_GROUP}/CTLearnRegressor"
+    )
+    assert int(merged_stats["counts"][0]) == 8
+
+    # Also verify DataLevel.DL1 when both DL2 outputs are disabled
+    dl1_only_file = tmp_path / "dl1_only.h5"
+    assert (
+        run_tool(
+            LST1PredictionTool(),
+            argv=[
+                f"--input_url={mock_lst1_dl1_file}",
+                f"--output={dl1_only_file}",
+                "--LST1PredictionTool.batch_size=2",
+                f"--energy_model={energy_model}",
+                "--no-dl2-subarray",
+                "--no-dl2-telescope",
+                "--overwrite",
+            ],
+            cwd=tmp_path,
+        )
+        == 0
+    )
+    dl1_only_meta = read_ctao_metadata(dl1_only_file)
+    assert dl1_only_meta.data.level == dp.DataLevel.DL1
+    assert dl1_only_meta.instance.sublevel_id == dp.ProcessingSublevel.PARAMETERS
+
+    # Verify existing input CTAO metadata is preserved and updated cleanly
+    input_with_meta = tmp_path / "input_with_meta.dl1.h5"
+    shutil.copy(mock_lst1_dl1_file, input_with_meta)
+    base_product = meta_101.model_copy(deep=True)
+    base_product.data.level = dp.DataLevel.DL1
+    base_product.contact = dp.Contact(
+        name="LST Ops",
+        email="ops@lst.example.org",
+        organization="LST Consortium",
+    )
+    with tables.open_file(input_with_meta, mode="r+") as h5f:
+        write_product_metadata_hdf5(base_product, h5f, remove_legacy=True)
+
+    out_migrated = tmp_path / "migrated.dl2.h5"
+    assert (
+        run_tool(
+            LST1PredictionTool(),
+            argv=[
+                f"--input_url={input_with_meta}",
+                f"--output={out_migrated}",
+                "--LST1PredictionTool.batch_size=2",
+                "--LST1PredictionTool.override_obs_id=303",
+                f"--energy_model={energy_model}",
+                "--overwrite",
+            ],
+            cwd=tmp_path,
+        )
+        == 0
+    )
+    migrated_meta = read_ctao_metadata(out_migrated)
+    assert migrated_meta.data.level == dp.DataLevel.DL2
+    assert migrated_meta.instance.obs_id == 303
+    assert migrated_meta.instance.sublevel_id == (
+        dp.ProcessingSublevel.PARAMETERS | dp.ProcessingSublevel.ENERGY
+    )
+    assert migrated_meta.contact.name == "LST Ops"
+    assert migrated_meta.activity.software.name == "ctlearn"
+
+
+def test_lst1_feature_vector_table_sorted_with_quality_cuts(
+    tmp_path, ctlearn_trained_dl1_mono_models
+):
+    """Verify feature_vector_table stays sorted by TELESCOPE_EVENT_KEYS when cuts drop events."""
+    dl1_path = _create_mock_lst1_dl1_file(
+        tmp_path / "cuts_fvs.dl1.h5", n_events=6, random_seed=7
+    )
+    # Reject middle events (event_id 2 and 4) via quality cut while keeping rows 0, 2, 4, 5
+    with tables.open_file(dl1_path, mode="r+") as h5f:
+        par_node = h5f.get_node("/dl1/event/telescope/parameters/LST_LSTCam")
+        par_data = par_node.read()
+        par_data["intensity"][:] = 100.0
+        par_data["intensity"][1] = 10.0  # event_id 2 fails intensity > 50
+        par_data["intensity"][3] = 5.0  # event_id 4 fails intensity > 50
+        par_node[:] = par_data
+
+    output_file = tmp_path / "sorted_fvs.dl2.h5"
+    assert (
+        run_tool(
+            LST1PredictionTool(),
+            argv=[
+                f"--input_url={dl1_path}",
+                f"--output={output_file}",
+                "--LST1PredictionTool.batch_size=2",
+                f"--type_model={ctlearn_trained_dl1_mono_models['PyTorch_LST_type']}",
+                f"--energy_model={ctlearn_trained_dl1_mono_models['PyTorch_LST_energy']}",
+                f"--cameradirection_model={ctlearn_trained_dl1_mono_models['PyTorch_LST_cameradirection']}",
+                "--dl1-features",
+                "--dl2-telescope",
+                "--overwrite",
+            ],
+            cwd=tmp_path,
+        )
+        == 0
+    )
+
+    dl2_energy = read_table(
+        output_file, f"{DL2_TEL_ENERGY_GROUP}/CTLearnRegressor/tel_001"
+    )
+    feature_table = read_table(output_file, f"{DL1_TEL_GROUP}/features/CTLearn/tel_001")
+    assert list(feature_table["event_id"]) == [1, 2, 3, 4, 5, 6]
+    assert np.array_equal(feature_table["obs_id"], dl2_energy["obs_id"])
+    assert np.array_equal(feature_table["event_id"], dl2_energy["event_id"])
+    assert np.array_equal(feature_table["tel_id"], dl2_energy["tel_id"])
+    expected_valid = np.array([True, False, True, False, True, True])
+    assert np.array_equal(feature_table["CTLearn_tel_is_valid"], expected_valid)
+    assert np.array_equal(dl2_energy["CTLearnRegressor_tel_is_valid"], expected_valid)
+    for col in (
+        "CTLearn_tel_particletype_feature_vectors",
+        "CTLearn_tel_energy_feature_vectors",
+        "CTLearn_tel_geometry_feature_vectors",
+    ):
+        arr = np.asarray(feature_table[col])
+        assert np.all(np.isfinite(arr[expected_valid]))
+        assert np.all(np.isnan(arr[~expected_valid]))
