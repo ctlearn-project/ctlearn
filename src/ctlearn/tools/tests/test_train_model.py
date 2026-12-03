@@ -12,7 +12,7 @@ from ctapipe.core.tool import ToolConfigurationError
 from ctapipe.core.traits import TraitError
 from traitlets.config.loader import Config
 
-from ctlearn.conftest import MODEL_FILE_FORMATS, TRAINING_TOOLS
+from ctlearn.conftest import FAST_TEST_MODEL_CONFIG, MODEL_FILE_FORMATS, TRAINING_TOOLS
 from ctlearn.tools.keras.train_model import LoggingModelCheckpoint
 
 
@@ -117,7 +117,14 @@ def test_train_ctlearn_models_with_dl1_mono_data(
     if model == "LoadedModel":
         argv.append(f"--LoadedModel.load_model_from={model_file}")
     Provenance().clear()
-    assert run_tool(TRAINING_TOOLS[framework](), argv=argv, cwd=tmp_path) == 0
+    assert (
+        run_tool(
+            TRAINING_TOOLS[framework](config=Config(FAST_TEST_MODEL_CONFIG)),
+            argv=argv,
+            cwd=tmp_path,
+        )
+        == 0
+    )
     # --- Additional checks ---
     # Check that the trained model exists
     model_file = output_dir / f"ctlearn_model.{MODEL_FILE_FORMATS[framework]}"
@@ -248,7 +255,12 @@ def test_train_ctlearn_models_with_r1_mono_data(
         )
     argv.append("--TrainCTLearnModel.model_type=SingleCNN")
     Provenance().clear()
-    config = Config({"TableQualityQuery": {"quality_criteria": []}})
+    config = Config(
+        {
+            **FAST_TEST_MODEL_CONFIG,
+            "TableQualityQuery": {"quality_criteria": []},
+        }
+    )
     assert (
         run_tool(TRAINING_TOOLS[framework](config=config), argv=argv, cwd=tmp_path) == 0
     )
@@ -327,7 +339,12 @@ def test_train_ctlearn_models_with_dl1_stereo_data(
     signal_dir.mkdir()
     shutil.copy(dl1_gamma_file, signal_dir)
     output_dir = tmp_path / "stereo_model"
-    config = Config({"TableQualityQuery": {"quality_criteria": []}})
+    config = Config(
+        {
+            **FAST_TEST_MODEL_CONFIG,
+            "TableQualityQuery": {"quality_criteria": []},
+        }
+    )
     tool = TRAINING_TOOLS[framework](config=config)
     argv = [
         f"--signal={signal_dir}",
@@ -398,7 +415,7 @@ def test_train_model_different_options(
         "verbose": 1,
         "restore_best_weights": True,
     }
-    tool = TRAINING_TOOLS[framework]()
+    tool = TRAINING_TOOLS[framework](config=Config(FAST_TEST_MODEL_CONFIG))
     argv = [
         f"--signal={signal_dir}",
         "--pattern-signal=*.dl1.h5",
