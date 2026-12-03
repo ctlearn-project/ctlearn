@@ -31,6 +31,7 @@ from ctapipe.core.traits import (
     Dict,
     Int,
     Path,
+    TraitError,
     classes_with_traits,
     flag,
 )
@@ -75,6 +76,14 @@ from dl1_data_handler.io.reader.base import (
 
 from ctlearn import __version__ as ctlearn_version
 from ctlearn import get_repository_url
+from ctlearn.io.memory import (
+    RamStagingDir,
+    get_available_memory_bytes,
+    get_shm_free_bytes,
+    open_hdf5_input,
+    open_hdf5_output,
+    rewrite_provenance_urls,
+)
 from ctlearn.tools.utils import (
     FrameworkType,
     model_conv_backend,
@@ -332,6 +341,16 @@ class PredictCTLearnModel(Tool):
         help="Output path to save the dl2 prediction results",
     ).tag(config=True)
 
+    load_in_memory = Bool(
+        default_value=False,
+        allow_none=False,
+        help=(
+            "Stage/load input and output HDF5 files in RAM (using /dev/shm when "
+            "available, falling back to PyTables H5FD_CORE and disk I/O) to avoid "
+            "repeated open/close and NFS seeks."
+        ),
+    ).tag(config=True)
+
     aliases = {
         ("i", "input_url"): "PredictCTLearnModel.input_url",
         ("t", "type_model"): "PredictCTLearnModel.load_type_model_from",
@@ -405,9 +424,92 @@ class PredictCTLearnModel(Tool):
             "Include true images",
             "Exclude true images",
         ),
+        **flag(
+            "load-in-memory",
+            "PredictCTLearnModel.load_in_memory",
+            "Load/stage HDF5 files in RAM",
+            "Use standard disk-backed HDF5 I/O",
+        ),
     }
 
     classes = classes_with_traits(DLDataReader)
+
+    @property
+    def _effective_input_url(self):
+        """Return staged input path when active, else ``self.input_url``."""
+        staged = getattr(self, "_staged_input_url", None)
+        return staged if staged is not None else self.input_url
+
+    @property
+    def _effective_output_path(self):
+        """Return staged output path when active, else ``self.output_path``."""
+        staged = getattr(self, "_staged_output_path", None)
+        return staged if staged is not None else self.output_path
+
+    @property
+    def _output_target(self):
+        """Return persistent open output PyTables handle if available, else path."""
+        h5 = getattr(self, "_output_h5", None)
+        if h5 is not None and getattr(h5, "isopen", False):
+            return h5
+        return self._effective_output_path
+
+    def _cleanup_ram_io(self, *, commit_output: bool = False) -> None:
+        """Close open prediction HDF5 handles, commit staged output, and clean RAM."""
+        out_h5 = getattr(self, "_output_h5", None)
+        self._output_h5 = None
+        in_h5 = getattr(self, "_input_h5", None)
+        self._input_h5 = None
+        staging = getattr(self, "_ram_staging", None)
+        staged_out = getattr(self, "_staged_output_path", None)
+        staged_in = getattr(self, "_staged_input_url", None)
+        try:
+            if out_h5 is not None and getattr(out_h5, "isopen", False):
+                out_h5.close()
+        finally:
+            try:
+                if in_h5 is not None and getattr(in_h5, "isopen", False):
+                    in_h5.close()
+            finally:
+                if staging is not None:
+                    reader = getattr(self, "dl1dh_reader", None)
+                    close_files = getattr(reader, "close_files", None)
+                    if callable(close_files) and staged_in is not None:
+                        close_files()
+                    self._staged_input_url = None
+                    self._staged_output_path = None
+                    self._ram_staging = None
+                    try:
+                        if (
+                            commit_output
+                            and staged_out is not None
+                            and staged_out.exists()
+                        ):
+                            staging.commit_output(staged_out, self.output_path)
+                            rewrite_provenance_urls(
+                                {str(staged_out): str(self.output_path)}
+                            )
+                    finally:
+                        staging.cleanup()
+
+    def _validate_merger_output_policy(self) -> tuple[bool, bool]:
+        """Validate ``output_path`` against ``HDF5Merger`` overwrite/append rules."""
+        merger_cfg = self.config.get("HDF5Merger", {})
+        merger_overwrite = bool(merger_cfg.get("overwrite", False))
+        merger_append = bool(merger_cfg.get("append", False))
+        if merger_overwrite and merger_append:
+            raise TraitError("overwrite and append are mutually exclusive")
+        output_exists = self.output_path.exists()
+        if merger_append and not output_exists:
+            raise TraitError(
+                f"Cannot append to '{self.output_path}': file does not exist"
+            )
+        if output_exists and not (merger_append or merger_overwrite):
+            raise TraitError(
+                f"output_path '{self.output_path}' exists but neither append "
+                "nor overwrite allowed"
+            )
+        return merger_overwrite, merger_append
 
     def setup(self):
         """
@@ -436,67 +538,172 @@ class PredictCTLearnModel(Tool):
             "true_images",
         ]:
             self.config.setdefault("HDF5Merger", {}).setdefault(merger_default, False)
-        # Copy selected tables from the input file to the output file
-        self.log.info("Copying to output destination.")
-        with HDF5Merger(
-            self.output_path, dl2_subarray=False, dl2_telescope=False, parent=self
-        ) as merger:
-            merger(self.input_url)
-        # Collect all configured model path attributes
-        model_paths = [
-            self.load_type_model_from,
-            self.load_energy_model_from,
-            self.load_cameradirection_model_from,
-            self.load_skydirection_model_from,
-        ]
-        # Reads the model paths and set up the Keras or PyTorch framework
-        self.framework_type, self.num_devices, self.strategy, self.device = (
-            setup_framework(model_paths)
-        )
-        self.log.info("Framework selected: %s", self.framework_type.value)
-        if self.framework_type == FrameworkType.KERAS:
-            atexit.register(self.strategy._extended._collective_ops._lock.locked)  # type: ignore
-            self.log.info(
-                "Using Keras MirroredStrategy with %d replica(s).", self.num_devices
-            )
-        elif self.framework_type == FrameworkType.PYTORCH:
-            import torch
-
-            if self.device == torch.device("cpu"):
-                self.log.info("Using PyTorch CPU device.")
-            else:
-                self.log.info(
-                    "Using PyTorch GPU device(s). Count: %d", self.num_devices
+        self._staged_input_url = None
+        self._staged_output_path = None
+        self._input_h5 = None
+        self._output_h5 = None
+        self._ram_staging = None
+        self._output_in_memory = False
+        self._exit_stack.callback(self._cleanup_ram_io, commit_output=False)
+        try:
+            in_mem_active = False
+            # Copy selected tables from the input file to the output file
+            self.log.info("Copying to output destination.")
+            if self.load_in_memory and self.input_url.exists():
+                _, merger_append = self._validate_merger_output_policy()
+                in_size = self.input_url.stat().st_size
+                shm_free = get_shm_free_bytes()
+                avail_ram = get_available_memory_bytes()
+                limit_bytes = (
+                    None
+                    if shm_free is None
+                    else (
+                        shm_free * 0.85
+                        if avail_ram is None
+                        else min(shm_free * 0.85, avail_ram * 0.75)
+                    )
                 )
-        # Set up the data reader
-        self.log.info("Loading data reader:")
-        self.log.info("For a large dataset, this may take a while...")
-        self.dl1dh_reader = DLDataReader.from_name(
-            self.dl1dh_reader_type,
-            input_url_signal=[self.input_url],
-            parent=self,
-        )
-        if (
-            int(self.dl1dh_reader.data_format_version.split(".")[0].replace("v", ""))
-            >= 8
-        ):
-            self.subarray_trigger_table_path = DL0_SUBARRAY_TRIGGER_TABLE
-            self.tel_trigger_table_path = DL0_TEL_TRIGGER_TABLE
-        else:
-            self.subarray_trigger_table_path = DL1_SUBARRAY_TRIGGER_TABLE
-            self.tel_trigger_table_path = DL1_TEL_TRIGGER_TABLE
-        self.log.info("Number of events loaded: %s", self.dl1dh_reader.get_n_events())
-        # Check if the number of events is enough to form a batch
-        if self.dl1dh_reader.get_n_events() < self.batch_size:
-            raise ToolConfigurationError(
-                f"{self.dl1dh_reader.get_n_events()} events are not enough "
-                f"to form a batch of size {self.batch_size}. Reduce the batch size."
+                if (
+                    not merger_append
+                    and limit_bytes is not None
+                    and in_size * 2.5 <= limit_bytes
+                ):
+                    self._ram_staging = RamStagingDir()
+                    self._staged_input_url = self._ram_staging.stage_file(
+                        self.input_url, subdir="input"
+                    )
+                    self._staged_output_path = (
+                        self._ram_staging.root / self.output_path.name
+                    )
+                    self.log.info(
+                        "Staged input HDF5 '%s' in RAM ('%s', %.1f MiB)",
+                        self.input_url,
+                        self._ram_staging.root,
+                        in_size / (1024**2),
+                    )
+                    with HDF5Merger(
+                        self._effective_output_path,
+                        dl2_subarray=False,
+                        dl2_telescope=False,
+                        parent=self,
+                    ) as merger:
+                        merger(self._effective_input_url)
+                    rewrite_provenance_urls(
+                        {
+                            str(self._effective_input_url): str(self.input_url),
+                            str(self._effective_output_path): str(self.output_path),
+                        }
+                    )
+                else:
+                    self._input_h5, in_mem_active = open_hdf5_input(
+                        self.input_url,
+                        load_in_memory=True,
+                        logger=self.log,
+                    )
+                    with HDF5Merger(
+                        self.output_path,
+                        dl2_subarray=False,
+                        dl2_telescope=False,
+                        parent=self,
+                    ) as merger:
+                        merger(self._input_h5)
+                    self._input_h5.close()
+                    self._input_h5 = None
+            else:
+                with HDF5Merger(
+                    self.output_path,
+                    dl2_subarray=False,
+                    dl2_telescope=False,
+                    parent=self,
+                ) as merger:
+                    merger(self.input_url)
+            # Collect all configured model path attributes
+            model_paths = [
+                self.load_type_model_from,
+                self.load_energy_model_from,
+                self.load_cameradirection_model_from,
+                self.load_skydirection_model_from,
+            ]
+            # Reads the model paths and set up the Keras or PyTorch framework
+            self.framework_type, self.num_devices, self.strategy, self.device = (
+                setup_framework(model_paths)
             )
-        # Set the indices for the data loaders
-        self.indices = list(range(self.dl1dh_reader.get_n_events()))
-        self.last_batch_size = len(self.indices) % (self.batch_size * self.num_devices)
-        # Ensure subarray consistency in the output file
-        self._ensure_subarray_consistency()
+            self.log.info("Framework selected: %s", self.framework_type.value)
+            if self.framework_type == FrameworkType.KERAS:
+                atexit.register(
+                    self.strategy._extended._collective_ops._lock.locked  # type: ignore
+                )
+                self.log.info(
+                    "Using Keras MirroredStrategy with %d replica(s).", self.num_devices
+                )
+            elif self.framework_type == FrameworkType.PYTORCH:
+                import torch
+
+                if self.device == torch.device("cpu"):
+                    self.log.info("Using PyTorch CPU device.")
+                else:
+                    self.log.info(
+                        "Using PyTorch GPU device(s). Count: %d", self.num_devices
+                    )
+            # Set up the data reader
+            self.log.info("Loading data reader:")
+            self.log.info("For a large dataset, this may take a while...")
+            self.dl1dh_reader = DLDataReader.from_name(
+                self.dl1dh_reader_type,
+                input_url_signal=[self._effective_input_url],
+                parent=self,
+            )
+            if (
+                self.load_in_memory
+                and self._ram_staging is None
+                and in_mem_active
+                and self.num_workers == 0
+            ):
+                for fn, fh in list(self.dl1dh_reader.files.items()):
+                    new_h5, reopened = open_hdf5_input(
+                        fn, load_in_memory=True, logger=self.log
+                    )
+                    if reopened:
+                        fh.close()
+                        self.dl1dh_reader.files[fn] = new_h5
+                    else:
+                        new_h5.close()
+            if (
+                int(
+                    self.dl1dh_reader.data_format_version.split(".")[0].replace("v", "")
+                )
+                >= 8
+            ):
+                self.subarray_trigger_table_path = DL0_SUBARRAY_TRIGGER_TABLE
+                self.tel_trigger_table_path = DL0_TEL_TRIGGER_TABLE
+            else:
+                self.subarray_trigger_table_path = DL1_SUBARRAY_TRIGGER_TABLE
+                self.tel_trigger_table_path = DL1_TEL_TRIGGER_TABLE
+            self.log.info(
+                "Number of events loaded: %s", self.dl1dh_reader.get_n_events()
+            )
+            # Check if the number of events is enough to form a batch
+            if self.dl1dh_reader.get_n_events() < self.batch_size:
+                raise ToolConfigurationError(
+                    f"{self.dl1dh_reader.get_n_events()} events are not enough "
+                    f"to form a batch of size {self.batch_size}. Reduce the batch size."
+                )
+            # Set the indices for the data loaders
+            self.indices = list(range(self.dl1dh_reader.get_n_events()))
+            self.last_batch_size = len(self.indices) % (
+                self.batch_size * self.num_devices
+            )
+            self._output_h5, self._output_in_memory = open_hdf5_output(
+                self._effective_output_path,
+                mode="r+",
+                load_in_memory=(self.load_in_memory and self._ram_staging is None),
+                logger=self.log,
+            )
+            # Ensure subarray consistency in the output file
+            self._ensure_subarray_consistency()
+        except Exception:
+            self._cleanup_ram_io(commit_output=False)
+            raise
 
     def finish(self):
         """
@@ -507,12 +714,20 @@ class PredictCTLearnModel(Tool):
         """
         # Overwrite CTAO reference metadata to the output file
         self._overwrite_meta()
+        self._cleanup_ram_io(commit_output=True)
         self.log.info("Tool is shutting down")
 
     def _overwrite_meta(self):
         """Overwrite CTAO metadata in the output file."""
-        ctao_metadata = read_ctao_metadata(self.output_path)
-        with tables.open_file(self.output_path, mode="r+") as h5_file:
+        out_h5 = getattr(self, "_output_h5", None)
+        if out_h5 is not None and getattr(out_h5, "isopen", False):
+            ctao_metadata = read_ctao_metadata(out_h5)
+            h5_ctx = nullcontext(out_h5)
+        else:
+            target_path = self._effective_output_path
+            ctao_metadata = read_ctao_metadata(target_path)
+            h5_ctx = tables.open_file(target_path, mode="r+")
+        with h5_ctx as h5_file:
             # Update CTA Activity metadata
             ctao_metadata.activity.id = uuid.uuid4()
             ctao_metadata.activity.name = self.name
@@ -560,7 +775,7 @@ class PredictCTLearnModel(Tool):
         """
 
         input_subarray = SubarrayDescription.from_hdf(
-            self.input_url,
+            self._effective_input_url,
             focal_length_choice=self.dl1dh_reader.focal_length_choice,
         )
         if SubarrayDescription.check_matching_subarrays(
@@ -571,15 +786,19 @@ class PredictCTLearnModel(Tool):
         # From the merger tool a SubarrayDescription for the full array is already stored
         # in the output file. We need to remove it to avoid conflicts when storing
         # the new SubarrayDescription for the selected telescopes.
-        with tables.open_file(self.output_path, mode="a") as h5file:
-            h5file.remove_node("/configuration/instrument", recursive=True)
+        out_h5 = getattr(self, "_output_h5", None)
+        if out_h5 is not None and getattr(out_h5, "isopen", False):
+            out_h5.remove_node("/configuration/instrument", recursive=True)
+        else:
+            with tables.open_file(self._effective_output_path, mode="a") as h5file:
+                h5file.remove_node("/configuration/instrument", recursive=True)
         selected_subarray = input_subarray.select_subarray(
             set(self.dl1dh_reader.tel_ids)
         )
-        selected_subarray.to_hdf(self.output_path)
+        selected_subarray.to_hdf(self._output_target)
         self.log.info("SubarrayDescription was stored in '%s'", self.output_path)
         tel_trigger_table = read_table(
-            self.output_path,
+            self._output_target,
             self.tel_trigger_table_path,
         )
         mask = np.isin(tel_trigger_table["tel_id"], self.dl1dh_reader.tel_ids)
@@ -588,7 +807,7 @@ class PredictCTLearnModel(Tool):
 
         write_table(
             tel_trigger_table,
-            self.output_path,
+            self._output_target,
             self.tel_trigger_table_path,
             overwrite=True,
         )
@@ -619,7 +838,7 @@ class PredictCTLearnModel(Tool):
 
         write_table(
             subarray_trigger_table,
-            self.output_path,
+            self._output_target,
             self.subarray_trigger_table_path,
             overwrite=True,
         )
@@ -627,7 +846,7 @@ class PredictCTLearnModel(Tool):
         if self.dl1dh_reader.process_type == ProcessType.Simulation:
             subarray_trigger_table.keep_columns(SUBARRAY_EVENT_KEYS)
             sim_shower_table = read_table(
-                self.output_path,
+                self._output_target,
                 SIMULATION_SHOWER_TABLE,
             )
             sim_shower_table = join(
@@ -639,7 +858,7 @@ class PredictCTLearnModel(Tool):
             sim_shower_table.sort(SUBARRAY_EVENT_KEYS)
             write_table(
                 sim_shower_table,
-                self.output_path,
+                self._output_target,
                 SIMULATION_SHOWER_TABLE,
                 overwrite=True,
             )
@@ -656,7 +875,13 @@ class PredictCTLearnModel(Tool):
         processed. The camera configuration tables are also pruned based on the camera indices.
         """
         # Open the HDF5 file to prune the unselected telescope tables and camera configurations
-        with tables.open_file(self.output_path, mode="r+") as h5_file:
+        out_h5 = getattr(self, "_output_h5", None)
+        h5_ctx = (
+            nullcontext(out_h5)
+            if out_h5 is not None and getattr(out_h5, "isopen", False)
+            else tables.open_file(self._effective_output_path, mode="r+")
+        )
+        with h5_ctx as h5_file:
 
             def prune_group(group, valid_ids):
                 """
@@ -1463,7 +1688,7 @@ class PredictCTLearnModel(Tool):
                 )
                 write_table(
                     tel_pointing_table,
-                    self.output_path,
+                    self._output_target,
                     f"{DL1_TEL_POINTING_GROUP}/tel_{tel_id:03d}",
                 )
                 self.log.info(
@@ -1497,7 +1722,7 @@ class PredictCTLearnModel(Tool):
             # Save the pointing table to the output file
             write_table(
                 pointing_table,
-                self.output_path,
+                self._output_target,
                 DL1_SUBARRAY_POINTING_GROUP,
             )
             self.log.info(

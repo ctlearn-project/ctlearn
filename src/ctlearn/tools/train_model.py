@@ -7,6 +7,7 @@ __all__ = ["TrainCTLearnModel"]
 import json
 import shutil
 from abc import abstractmethod
+from time import perf_counter
 
 import numpy as np
 from ctapipe.core import Tool
@@ -23,11 +24,18 @@ from ctapipe.core.traits import (
     Path,
     Unicode,
     classes_with_traits,
+    flag,
 )
 from dl1_data_handler.io.reader.base import DLDataReader
 
 from ctlearn import __version__ as ctlearn_version
 from ctlearn.core.model import CTLearnModel
+from ctlearn.io.memory import (
+    RamStagingDir,
+    get_shm_free_bytes,
+    has_memory_budget,
+    preload_files_to_page_cache,
+)
 from ctlearn.tools.utils import validate_trait_dict
 
 
@@ -228,6 +236,16 @@ class TrainCTLearnModel(Tool):
         ),
     ).tag(config=True)
 
+    load_in_memory = Bool(
+        default_value=False,
+        allow_none=False,
+        help=(
+            "Stage input datasets in RAM (/dev/shm) when sufficient memory and "
+            "/dev/shm space are available, or preload files into the OS page cache "
+            "via parallel sequential reads to accelerate multi-epoch training."
+        ),
+    ).tag(config=True)
+
     aliases = {
         "signal": "TrainCTLearnModel.input_dir_signal",
         "background": "TrainCTLearnModel.input_dir_background",
@@ -244,7 +262,28 @@ class TrainCTLearnModel(Tool):
         ("o", "output"): "TrainCTLearnModel.output_dir",
     }
 
+    flags = {
+        **flag(
+            "load-in-memory",
+            "TrainCTLearnModel.load_in_memory",
+            "Stage/preload training datasets in RAM",
+            "Use standard on-demand disk reads during training",
+        ),
+    }
+
     classes = classes_with_traits(CTLearnModel) + classes_with_traits(DLDataReader)
+
+    def _cleanup_ram_io(self) -> None:
+        """Close staged reader handles and clean up temporary RAM staging."""
+        staging = getattr(self, "_ram_staging", None)
+        if staging is None:
+            return
+        reader = getattr(self, "dl1dh_reader", None)
+        close_files = getattr(reader, "close_files", None)
+        if callable(close_files):
+            close_files()
+        self._ram_staging = None
+        staging.cleanup()
 
     def setup(self):
         """
@@ -254,6 +293,8 @@ class TrainCTLearnModel(Tool):
         sets up the configuration dictionary, configures the output file, and prepares the DataReader
         to ensure everything is ready before the core processing begins.
         """
+        self._ram_staging = None
+        self._exit_stack.callback(self._cleanup_ram_io)
         self.log.info("ctlearn version %s", ctlearn_version)
         for option, path in (
             ("--tensorboard-train-log", self.tensorboard_train_log_path),
@@ -303,82 +344,148 @@ class TrainCTLearnModel(Tool):
                 "'DLFeatureVectorReader' is not supported in CTLearn yet. "
                 "Missing stereo CTLearnModel implementation."
             )
-        self.dl1dh_reader = DLDataReader.from_name(
-            self.dl1dh_reader_type,
-            input_url_signal=sorted(self.input_url_signal),
-            input_url_background=sorted(self.input_url_background),
-            parent=self,
-        )
-        self.log.info("Number of events loaded: %s", self.dl1dh_reader.get_n_events())
-        if "type" in self.reco_tasks:
-            self.log.info(
-                "Number of signal events: %d", self.dl1dh_reader.n_signal_events
+        try:
+            reader_signal = sorted(self.input_url_signal)
+            reader_background = sorted(self.input_url_background)
+            if self.load_in_memory:
+                all_files = [*reader_signal, *reader_background]
+                total_bytes = sum(p.stat().st_size for p in all_files)
+                shm_free = get_shm_free_bytes()
+                ok_ram, avail_ram = has_memory_budget(total_bytes, budget_fraction=0.70)
+                if (
+                    ok_ram
+                    and shm_free is not None
+                    and total_bytes <= int(shm_free * 0.85)
+                ):
+                    t_stage = perf_counter()
+                    self._ram_staging = RamStagingDir()
+                    reader_signal = self._ram_staging.stage_files_parallel(
+                        reader_signal, subdir="signal"
+                    )
+                    reader_background = self._ram_staging.stage_files_parallel(
+                        reader_background, subdir="background"
+                    )
+                    elapsed_stage = perf_counter() - t_stage
+                    rate_mib_s = (
+                        (total_bytes / (1024**2)) / elapsed_stage
+                        if elapsed_stage > 0
+                        else 0.0
+                    )
+                    self.log.info(
+                        "Staged %d training file(s) (%.1f MiB) in /dev/shm in %.2fs "
+                        "(%.1f MiB/s)",
+                        len(all_files),
+                        total_bytes / (1024**2),
+                        elapsed_stage,
+                        rate_mib_s,
+                    )
+                else:
+                    if shm_free is None:
+                        reason = "/dev/shm is unavailable or not writable"
+                    elif not ok_ram:
+                        avail_str = (
+                            f"{avail_ram / (1024**2):.1f} MiB"
+                            if avail_ram is not None
+                            else "unknown"
+                        )
+                        reason = (
+                            f"dataset size {total_bytes / (1024**2):.1f} MiB exceeds 70% "
+                            f"safe RAM budget ({avail_str} available)"
+                        )
+                    else:
+                        reason = (
+                            f"dataset size {total_bytes / (1024**2):.1f} MiB exceeds 85% "
+                            f"of /dev/shm ({shm_free / (1024**2):.1f} MiB free)"
+                        )
+                    self.log.info(
+                        "Skipping /dev/shm staging (%s); preloading files into OS "
+                        "page cache.",
+                        reason,
+                    )
+                    preload_files_to_page_cache(
+                        all_files, budget_fraction=0.70, logger=self.log
+                    )
+            self.dl1dh_reader = DLDataReader.from_name(
+                self.dl1dh_reader_type,
+                input_url_signal=reader_signal,
+                input_url_background=reader_background,
+                parent=self,
             )
             self.log.info(
-                "Number of background events: %d", self.dl1dh_reader.n_bkg_events
+                "Number of events loaded: %s", self.dl1dh_reader.get_n_events()
             )
-        # Check if the number of events is enough to form a batch
-        if self.dl1dh_reader.get_n_events() < self.batch_size:
-            raise ValueError(
-                f"{self.dl1dh_reader.get_n_events()} events are not enough "
-                f"to form a batch of size {self.batch_size}. Reduce the batch size."
-            )
-        # Check if there are at least two classes in the reader for the particle classification
-        if self.dl1dh_reader.class_weight is None and "type" in self.reco_tasks:
-            raise ValueError(
-                "Classification task selected but less than two classes are present in the data."
-            )
-        # Check if stereo mode is selected for stacking telescope images
-        if self.stack_telescope_images and self.dl1dh_reader.mode == "mono":
-            raise ToolConfigurationError(
-                "Cannot stack telescope images in mono mode. Use stereo mode for stacking."
-            )
-        # Check if only one telescope type is selected for stacking telescope images
-        if (
-            self.stack_telescope_images
-            and len(list(self.dl1dh_reader.selected_telescopes)) > 1
-        ):
-            raise ToolConfigurationError(
-                "Cannot stack telescope images from multiple telescope types. Use only one telescope type."
-            )
-        # Check if sorting by intensity is disabled for stacking telescope images
-        if self.stack_telescope_images and self.sort_by_intensity:
-            raise ToolConfigurationError(
-                "Cannot stack telescope images when sorting by intensity. Disable sorting by intensity."
-            )
+            if "type" in self.reco_tasks:
+                self.log.info(
+                    "Number of signal events: %d", self.dl1dh_reader.n_signal_events
+                )
+                self.log.info(
+                    "Number of background events: %d", self.dl1dh_reader.n_bkg_events
+                )
+            # Check if the number of events is enough to form a batch
+            if self.dl1dh_reader.get_n_events() < self.batch_size:
+                raise ValueError(
+                    f"{self.dl1dh_reader.get_n_events()} events are not enough "
+                    f"to form a batch of size {self.batch_size}. Reduce the batch size."
+                )
+            # Check if there are at least two classes in the reader for the particle classification
+            if self.dl1dh_reader.class_weight is None and "type" in self.reco_tasks:
+                raise ValueError(
+                    "Classification task selected but less than two classes are present in the data."
+                )
+            # Check if stereo mode is selected for stacking telescope images
+            if self.stack_telescope_images and self.dl1dh_reader.mode == "mono":
+                raise ToolConfigurationError(
+                    "Cannot stack telescope images in mono mode. Use stereo mode for stacking."
+                )
+            # Check if only one telescope type is selected for stacking telescope images
+            if (
+                self.stack_telescope_images
+                and len(list(self.dl1dh_reader.selected_telescopes)) > 1
+            ):
+                raise ToolConfigurationError(
+                    "Cannot stack telescope images from multiple telescope types. Use only one telescope type."
+                )
+            # Check if sorting by intensity is disabled for stacking telescope images
+            if self.stack_telescope_images and self.sort_by_intensity:
+                raise ToolConfigurationError(
+                    "Cannot stack telescope images when sorting by intensity. Disable sorting by intensity."
+                )
 
-        # Set up the data loaders for training and validation
-        self.indices = list(range(self.dl1dh_reader.get_n_events()))
-        # Shuffle the indices before the training/validation split
-        np.random.seed(self.random_seed)
-        np.random.shuffle(self.indices)
-        self.n_validation_examples = int(
-            self.validation_split * self.dl1dh_reader.get_n_events()
-        )
-        self.training_indices = self.indices[self.n_validation_examples :]
-        self.validation_indices = self.indices[: self.n_validation_examples]
-
-        # Validate the optimizer parameters
-        validate_trait_dict(self.optimizer, ["name", "base_learning_rate"])
-        self.learning_rate = self.optimizer["base_learning_rate"]
-        self.adam_epsilon = self.optimizer.get("adam_epsilon", 1e-8)
-
-        # Learning rate reducing callback
-        if self.lr_reducing is not None:
-            # Validate the learning rate reducing parameters
-            validate_trait_dict(
-                self.lr_reducing, ["factor", "patience", "min_delta", "min_lr"]
+            # Set up the data loaders for training and validation
+            self.indices = list(range(self.dl1dh_reader.get_n_events()))
+            # Shuffle the indices before the training/validation split
+            np.random.seed(self.random_seed)
+            np.random.shuffle(self.indices)
+            self.n_validation_examples = int(
+                self.validation_split * self.dl1dh_reader.get_n_events()
             )
+            self.training_indices = self.indices[self.n_validation_examples :]
+            self.validation_indices = self.indices[: self.n_validation_examples]
 
-        # Validate the early stopping parameters
-        if self.early_stopping is not None:
-            validate_trait_dict(
-                self.early_stopping,
-                ["monitor", "patience", "verbose", "restore_best_weights"],
-            )
+            # Validate the optimizer parameters
+            validate_trait_dict(self.optimizer, ["name", "base_learning_rate"])
+            self.learning_rate = self.optimizer["base_learning_rate"]
+            self.adam_epsilon = self.optimizer.get("adam_epsilon", 1e-8)
 
-        # Set up framework-specific training tool
-        self.setup_framework()
+            # Learning rate reducing callback
+            if self.lr_reducing is not None:
+                # Validate the learning rate reducing parameters
+                validate_trait_dict(
+                    self.lr_reducing, ["factor", "patience", "min_delta", "min_lr"]
+                )
+
+            # Validate the early stopping parameters
+            if self.early_stopping is not None:
+                validate_trait_dict(
+                    self.early_stopping,
+                    ["monitor", "patience", "verbose", "restore_best_weights"],
+                )
+
+            # Set up framework-specific training tool
+            self.setup_framework()
+        except Exception:
+            self._cleanup_ram_io()
+            raise
 
     @abstractmethod
     def setup_framework(self):
@@ -389,6 +496,7 @@ class TrainCTLearnModel(Tool):
         """Finalize the tool execution, copy outputs to custom paths, and write configuration and provenance logs."""
         self._copy_outputs_to_custom_paths()
         self._write_config_file()
+        self._cleanup_ram_io()
         self.log.info("Tool is shutting down")
 
     def _copy_outputs_to_custom_paths(self):

@@ -395,3 +395,86 @@ def test_fast_image_mapper_scipy_csr_fallback(monkeypatch, output_channels_first
     )
     assert got.flags["C_CONTIGUOUS"]
     assert np.allclose(got, ref, atol=1e-5)
+
+
+@pytest.mark.parametrize("use_h5fd_core", [False, True])
+@pytest.mark.parametrize("prefetch", [False, True])
+def test_iter_lst1_blocks_reuses_open_handle_without_closing(
+    tmp_path, use_h5fd_core, prefetch
+):
+    h5_path = tmp_path / "open_handle.dl1.h5"
+    n_rows, n_pixels = 10, 16
+    rng = np.random.default_rng(19)
+    event_ids = np.arange(1, n_rows + 1, dtype=np.int64)
+    images = rng.normal(size=(n_rows, n_pixels)).astype(np.float32)
+
+    tbl = Table()
+    tbl["event_id"] = event_ids
+    tbl.add_column(Column(images, name="image", dtype=np.float32, shape=(n_pixels,)))
+    table_path = "/dl1/event/telescope/image/LST_LSTCam"
+    write_table(tbl, h5_path, table_path, overwrite=True)
+
+    valid_eids = np.array([2, 5, 8, 9], dtype=np.int64)
+    rows = np.array([1, 4, 7, 8], dtype=np.int64)
+
+    open_kwargs = (
+        {"driver": "H5FD_CORE", "driver_core_backing_store": 0} if use_h5fd_core else {}
+    )
+    with tables.open_file(h5_path, mode="r", **open_kwargs) as h5_file:
+        ref_sp = list(
+            iter_lst1_single_pass_blocks(
+                h5_path,
+                table_path,
+                valid_eids,
+                ("image",),
+                io_chunk_size=2,
+                prefetch=prefetch,
+            )
+        )
+        got_sp = list(
+            iter_lst1_single_pass_blocks(
+                h5_path,
+                table_path,
+                valid_eids,
+                ("image",),
+                io_chunk_size=2,
+                prefetch=prefetch,
+                h5_file=h5_file,
+            )
+        )
+        assert h5_file.isopen
+        assert np.array_equal(
+            np.concatenate([x[0] for x in got_sp]),
+            np.concatenate([x[0] for x in ref_sp]),
+        )
+        assert np.allclose(
+            np.concatenate([x[1]["image"] for x in got_sp]),
+            np.concatenate([x[1]["image"] for x in ref_sp]),
+        )
+
+        ref_mb = list(
+            iter_lst1_macro_blocks(
+                h5_path,
+                table_path,
+                rows,
+                ("image",),
+                io_chunk_size=2,
+                prefetch=prefetch,
+            )
+        )
+        got_mb = list(
+            iter_lst1_macro_blocks(
+                h5_path,
+                table_path,
+                rows,
+                ("image",),
+                io_chunk_size=2,
+                prefetch=prefetch,
+                h5_file=h5_file,
+            )
+        )
+        assert h5_file.isopen
+        assert np.allclose(
+            np.concatenate([x[2]["image"] for x in got_mb]),
+            np.concatenate([x[2]["image"] for x in ref_mb]),
+        )

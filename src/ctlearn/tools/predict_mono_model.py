@@ -124,7 +124,7 @@ class MonoPredictCTLearnModel(PredictCTLearnModel):
         example_identifiers = self.dl1dh_reader.example_identifiers.copy()
         example_identifiers.keep_columns(TEL_EVENT_KEYS)
         all_identifiers = read_table(
-            self.output_path,
+            self._output_target,
             self.tel_trigger_table_path,
         )
         all_identifiers.keep_columns(TEL_EVENT_KEYS + ["time"])
@@ -199,7 +199,7 @@ class MonoPredictCTLearnModel(PredictCTLearnModel):
                     # Save the prediction to the output file for the selected telescope
                     write_table(
                         particletype_tel_table,
-                        self.output_path,
+                        self._output_target,
                         f"{DL2_TEL_PARTICLETYPE_GROUP}/{self.prefixes['type']}/tel_{tel_id:03d}",
                     )
                     self.log.info(
@@ -292,7 +292,7 @@ class MonoPredictCTLearnModel(PredictCTLearnModel):
                 # Save the prediction to the output file
                 write_table(
                     particletype_subarray_table,
-                    self.output_path,
+                    self._output_target,
                     f"{DL2_SUBARRAY_PARTICLETYPE_GROUP}/{self.prefixes['type']}",
                 )
                 self.log.info(
@@ -303,7 +303,7 @@ class MonoPredictCTLearnModel(PredictCTLearnModel):
             # Store the telescope event statistics table
             write_table(
                 self.dl1dh_reader.quality_query.to_table(functions=True),
-                self.output_path,
+                self._output_target,
                 f"{DL2_EVENT_STATISTICS_GROUP}/{self.prefixes['type']}",
                 append=True,
             )
@@ -357,7 +357,7 @@ class MonoPredictCTLearnModel(PredictCTLearnModel):
                     # Save the prediction to the output file
                     write_table(
                         energy_tel_table,
-                        self.output_path,
+                        self._output_target,
                         f"{DL2_TEL_ENERGY_GROUP}/{self.prefixes['energy']}/tel_{tel_id:03d}",
                     )
                     self.log.info(
@@ -448,7 +448,7 @@ class MonoPredictCTLearnModel(PredictCTLearnModel):
                 # Save the prediction to the output file
                 write_table(
                     energy_subarray_table,
-                    self.output_path,
+                    self._output_target,
                     f"{DL2_SUBARRAY_ENERGY_GROUP}/{self.prefixes['energy']}",
                 )
                 self.log.info(
@@ -459,7 +459,7 @@ class MonoPredictCTLearnModel(PredictCTLearnModel):
             # Store the telescope event statistics table
             write_table(
                 self.dl1dh_reader.quality_query.to_table(functions=True),
-                self.output_path,
+                self._output_target,
                 f"{DL2_EVENT_STATISTICS_GROUP}/{self.prefixes['energy']}",
                 append=True,
             )
@@ -535,7 +535,7 @@ class MonoPredictCTLearnModel(PredictCTLearnModel):
                     # Save the prediction to the output file
                     write_table(
                         direction_tel_table,
-                        self.output_path,
+                        self._output_target,
                         f"{DL2_TEL_GEOMETRY_GROUP}/{self.prefixes['cameradirection']}/tel_{tel_id:03d}",
                     )
                     self.log.info(
@@ -633,7 +633,7 @@ class MonoPredictCTLearnModel(PredictCTLearnModel):
                 # Save the prediction to the output file
                 write_table(
                     direction_subarray_table,
-                    self.output_path,
+                    self._output_target,
                     f"{DL2_SUBARRAY_GEOMETRY_GROUP}/{self.prefixes['cameradirection']}",
                 )
                 self.log.info(
@@ -644,7 +644,7 @@ class MonoPredictCTLearnModel(PredictCTLearnModel):
             # Store the telescope event statistics table
             write_table(
                 self.dl1dh_reader.quality_query.to_table(functions=True),
-                self.output_path,
+                self._output_target,
                 f"{DL2_EVENT_STATISTICS_GROUP}/{self.prefixes['cameradirection']}",
                 append=True,
             )
@@ -676,7 +676,7 @@ class MonoPredictCTLearnModel(PredictCTLearnModel):
                 # Save the prediction to the output file
                 write_table(
                     feature_vectors_tel_table,
-                    self.output_path,
+                    self._output_target,
                     f"{DL1_TEL_GROUP}/features/{self.prefixes['all']}/tel_{tel_id:03d}",
                 )
                 self.log.info(
@@ -698,7 +698,9 @@ class MonoPredictCTLearnModel(PredictCTLearnModel):
         pointing_info = []
         for tel_id in self.dl1dh_reader.selected_telescopes[self.dl1dh_reader.tel_type]:
             # Pointing table for the mono mode
-            tel_pointing = self.dl1dh_reader.get_tel_pointing(self.input_url, tel_id)
+            tel_pointing = self.dl1dh_reader.get_tel_pointing(
+                self._effective_input_url, tel_id
+            )
             tel_pointing.rename_column("telescope_pointing_azimuth", "pointing_azimuth")
             tel_pointing.rename_column(
                 "telescope_pointing_altitude", "pointing_altitude"
@@ -721,7 +723,7 @@ class MonoPredictCTLearnModel(PredictCTLearnModel):
             )
             write_table(
                 tel_pointing_table,
-                self.output_path,
+                self._output_target,
                 f"{DL1_TEL_POINTING_GROUP}/tel_{tel_id:03d}",
             )
             self.log.info(

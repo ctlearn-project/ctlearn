@@ -13,6 +13,8 @@ from ctapipe.core.traits import TraitError
 from traitlets.config.loader import Config
 
 from ctlearn.conftest import MODEL_FILE_FORMATS, TRAINING_TOOLS
+from ctlearn.io.memory import RamStagingDir
+from ctlearn.tools import train_model as train_model_mod
 from ctlearn.tools.keras.train_model import LoggingModelCheckpoint
 
 
@@ -663,3 +665,75 @@ def test_logging_checkpoint_handles_missing_monitor(tmp_path):
     callback.on_epoch_end(0, logs={"loss": 0.5})
 
     model.save.assert_called_once_with(str(checkpoint_path), overwrite=True)
+
+
+def test_train_model_load_in_memory_staging_and_cleanup(
+    tmp_path, dl1_gamma_file, monkeypatch
+):
+    """Verify TrainCTLearnModel --load-in-memory stages inputs, trains cleanly, and removes /dev/shm staging."""
+    signal_dir = tmp_path / "gamma_dl1"
+    signal_dir.mkdir(parents=True)
+    shutil.copy(dl1_gamma_file, signal_dir)
+    output_dir = tmp_path / "train_ram_out"
+
+    staged_roots = []
+    orig_init = RamStagingDir.__init__
+
+    def tracked_init(self, *args, **kwargs):
+        orig_init(self, *args, **kwargs)
+        staged_roots.append(self.root)
+
+    monkeypatch.setattr(RamStagingDir, "__init__", tracked_init)
+
+    Provenance().clear()
+    tool = TRAINING_TOOLS["PyTorch"]()
+    argv = [
+        f"--signal={signal_dir}",
+        "--pattern-signal=*.dl1.h5",
+        f"--output={output_dir}",
+        "--reco=energy",
+        "--TrainCTLearnModel.n_epochs=1",
+        "--TrainCTLearnModel.batch_size=4",
+        "--TrainCTLearnModel.model_type=SingleCNN",
+        "--DLImageReader.focal_length_choice=EQUIVALENT",
+        "--DLImageReader.allowed_tels=[7, 13, 15, 16, 17, 19]",
+        "--load-in-memory",
+    ]
+    assert run_tool(tool, argv=argv, cwd=tmp_path) == 0
+    assert tool.load_in_memory is True
+    assert staged_roots
+    assert all(not root.exists() for root in staged_roots)
+    assert str(list(tool.dl1dh_reader.files.keys())[0]).startswith(str(staged_roots[0]))
+    cfg_text = (output_dir / "config.json").read_text()
+    cfg = json.loads(cfg_text)
+    assert (
+        cfg.get("TrainCTLearnPyTorchModel", {}).get("load_in_memory") is True
+        or cfg.get("TrainCTLearnModel", {}).get("load_in_memory") is True
+    )
+    assert tool.input_dir_signal == signal_dir
+    assert "ctlearn_ram_" not in cfg_text
+
+
+def test_train_model_load_in_memory_page_cache_fallback(tmp_path, monkeypatch):
+    """Verify TrainCTLearnModel falls back to page-cache preloading when /dev/shm is unavailable."""
+    reader = SimpleNamespace(
+        get_n_events=lambda: 8,
+        class_weight={0: 1.0, 1: 1.0},
+        mode="mono",
+        selected_telescopes={"LST_LST_LSTCam": [1]},
+    )
+    tool = _make_setup_tool(tmp_path, monkeypatch, reader)
+    tool.load_in_memory = True
+
+    preloaded = []
+    monkeypatch.setattr(train_model_mod, "get_shm_free_bytes", lambda *a, **kw: None)
+    monkeypatch.setattr(
+        train_model_mod,
+        "preload_files_to_page_cache",
+        lambda paths, **kwargs: preloaded.append(list(paths)) or (len(paths), 1),
+    )
+
+    tool.setup()
+    assert len(preloaded) == 1
+    assert preloaded[0] == sorted(tool.input_url_signal)
+    assert tool._ram_staging is None

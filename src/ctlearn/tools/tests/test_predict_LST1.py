@@ -23,7 +23,9 @@ from traitlets.config.loader import Config
 
 from ctlearn import __version__ as ctlearn_version
 from ctlearn.conftest import MODEL_FILE_FORMATS, _create_mock_lst1_dl1_file
+from ctlearn.io import memory
 from ctlearn.tools import LST1PredictionTool
+from ctlearn.tools import predict_LST1 as predict_lst1_mod
 
 # Columns that should be present in the output DL2 file
 REQUIRED_COLUMNS = [
@@ -738,3 +740,146 @@ def test_lst1_feature_vector_table_sorted_with_quality_cuts(
         arr = np.asarray(feature_table[col])
         assert np.all(np.isfinite(arr[expected_valid]))
         assert np.all(np.isnan(arr[~expected_valid]))
+
+
+def test_lst1_load_in_memory_parity_single_handle_and_fallbacks(
+    tmp_path, ctlearn_trained_dl1_mono_models, monkeypatch
+):
+    """Verify --load-in-memory parity, single open I/O handles, overwrite, and fallback."""
+    dl1_path = _create_mock_lst1_dl1_file(
+        tmp_path / "ram_test.dl1.h5", n_events=8, random_seed=17
+    )
+    type_model = ctlearn_trained_dl1_mono_models["PyTorch_LST_type"]
+    energy_model = ctlearn_trained_dl1_mono_models["PyTorch_LST_energy"]
+    dir_model = ctlearn_trained_dl1_mono_models["PyTorch_LST_cameradirection"]
+
+    disk_out = tmp_path / "disk.dl2.h5"
+    ram_out = tmp_path / "ram.dl2.h5"
+    base_args = [
+        f"--input_url={dl1_path}",
+        "--LST1PredictionTool.batch_size=4",
+        "--LST1PredictionTool.io_chunk_size=4",
+        f"--type_model={type_model}",
+        f"--energy_model={energy_model}",
+        f"--cameradirection_model={dir_model}",
+        "--dl1-features",
+        "--dl2-telescope",
+        "--LST1PredictionTool.overwrite=True",
+    ]
+
+    assert (
+        run_tool(
+            LST1PredictionTool(),
+            argv=[*base_args, f"--output={disk_out}", "--no-load-in-memory"],
+            cwd=tmp_path,
+        )
+        == 0
+    )
+
+    in_opens = []
+    out_opens = []
+    orig_open_in = predict_lst1_mod.open_hdf5_input
+    orig_open_out = predict_lst1_mod.open_hdf5_output
+
+    def tracked_open_in(path, **kwargs):
+        in_opens.append((str(path), kwargs.get("load_in_memory")))
+        return orig_open_in(path, **kwargs)
+
+    def tracked_open_out(path, **kwargs):
+        out_opens.append((str(path), kwargs.get("load_in_memory")))
+        return orig_open_out(path, **kwargs)
+
+    monkeypatch.setattr(predict_lst1_mod, "open_hdf5_input", tracked_open_in)
+    monkeypatch.setattr(predict_lst1_mod, "open_hdf5_output", tracked_open_out)
+    monkeypatch.setattr(memory, "get_available_memory_bytes", lambda: 8 * 1024**3)
+
+    Provenance().clear()
+    assert (
+        run_tool(
+            LST1PredictionTool(),
+            argv=[*base_args, f"--output={ram_out}", "--load-in-memory"],
+            cwd=tmp_path,
+        )
+        == 0
+    )
+
+    assert len(in_opens) == 1 and in_opens[0][1] is True
+    assert len(out_opens) == 1 and out_opens[0][1] is True
+
+    # Parity across DL2 tables, feature vectors, TableLoader, and CTAO metadata
+    for group in (
+        f"{DL2_TEL_PARTICLETYPE_GROUP}/CTLearnClassifier/tel_001",
+        f"{DL2_TEL_ENERGY_GROUP}/CTLearnRegressor/tel_001",
+        f"{DL1_TEL_GROUP}/features/CTLearn/tel_001",
+    ):
+        t_disk = read_table(disk_out, group)
+        t_ram = read_table(ram_out, group)
+        assert len(t_ram) == len(t_disk)
+        for col in t_disk.colnames:
+            if np.issubdtype(t_disk[col].dtype, np.floating):
+                assert np.allclose(t_ram[col], t_disk[col], atol=1e-6, equal_nan=True)
+            else:
+                assert np.array_equal(t_ram[col], t_disk[col])
+
+    with TableLoader(disk_out) as ld_d, TableLoader(ram_out) as ld_r:
+        ev_d = ld_d.read_subarray_events(dl2=True)
+        ev_r = ld_r.read_subarray_events(dl2=True)
+        for col in ("CTLearnClassifier_prediction", "CTLearnRegressor_energy"):
+            assert np.allclose(ev_r[col], ev_d[col], atol=1e-6, equal_nan=True)
+
+    ram_meta = read_ctao_metadata(ram_out)
+    assert ram_meta.data.level == dp.DataLevel.DL2
+
+    # Merge compatibility with ctapipe-merge
+    ram_out_2 = tmp_path / "ram2.dl2.h5"
+    assert (
+        run_tool(
+            LST1PredictionTool(),
+            argv=[
+                *base_args,
+                f"--output={ram_out_2}",
+                "--LST1PredictionTool.override_obs_id=202",
+                "--load-in-memory",
+            ],
+            cwd=tmp_path,
+        )
+        == 0
+    )
+    merged = tmp_path / "merged_ram.dl2.h5"
+    assert (
+        run_tool(
+            MergeTool(),
+            argv=[str(ram_out), str(ram_out_2), f"--output={merged}"],
+            cwd=tmp_path,
+        )
+        == 0
+    )
+    assert merged.exists()
+
+    # Overwrite=False on existing file fails cleanly even with --load-in-memory
+    with pytest.raises(OSError, match="already exists"):
+        run_tool(
+            LST1PredictionTool(),
+            argv=[
+                f"--input_url={dl1_path}",
+                f"--output={ram_out}",
+                "--LST1PredictionTool.batch_size=4",
+                f"--energy_model={energy_model}",
+                "--LST1PredictionTool.overwrite=False",
+                "--load-in-memory",
+            ],
+            cwd=tmp_path,
+        )
+
+    # Low RAM budget triggers graceful fallback to disk I/O without failing
+    monkeypatch.setattr(memory, "get_available_memory_bytes", lambda: 1024)
+    fb_out = tmp_path / "fallback.dl2.h5"
+    assert (
+        run_tool(
+            LST1PredictionTool(),
+            argv=[*base_args, f"--output={fb_out}", "--load-in-memory"],
+            cwd=tmp_path,
+        )
+        == 0
+    )
+    assert fb_out.exists()

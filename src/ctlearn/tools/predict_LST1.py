@@ -5,6 +5,7 @@ Predict the gammaness, energy and arrival direction from lstchain DL1 data.
 __all__ = ["LST1PredictionTool"]
 
 import atexit
+import contextlib
 import uuid
 import weakref
 
@@ -78,6 +79,7 @@ from ctlearn.io.fast_lst1 import (
     iter_lst1_single_pass_blocks,
     required_image_columns,
 )
+from ctlearn.io.memory import open_hdf5_input, open_hdf5_output
 from ctlearn.tools.utils import (
     FrameworkType,
     get_lst1_subarray_description,
@@ -285,6 +287,17 @@ class LST1PredictionTool(Tool):
 
     overwrite = Bool(help="Overwrite output file if it exists").tag(config=True)
 
+    load_in_memory = Bool(
+        default_value=False,
+        allow_none=False,
+        help=(
+            "Load the input HDF5 file into RAM (PyTables H5FD_CORE) and buffer the "
+            "output HDF5 file in RAM until final close. Reduces filesystem/NFS "
+            "open/close and seek overhead; falls back automatically to disk I/O if "
+            "available memory is insufficient."
+        ),
+    ).tag(config=True)
+
     aliases = {
         ("i", "input_url"): "LST1PredictionTool.input_url",
         ("t", "type_model"): "LST1PredictionTool.load_type_model_from",
@@ -322,9 +335,44 @@ class LST1PredictionTool(Tool):
             "Include dl2 subarray-event-wise data in the output file",
             "Exclude dl2 subarray-event-wise data in the output file",
         ),
+        **flag(
+            "load-in-memory",
+            "LST1PredictionTool.load_in_memory",
+            "Load input/output HDF5 files in RAM (H5FD_CORE)",
+            "Use standard disk-backed HDF5 I/O",
+        ),
     }
 
     classes = classes_with_traits(ImageMapper)
+
+    @property
+    def _input_target(self):
+        """Return open input PyTables handle if available, else ``input_url``."""
+        h5 = getattr(self, "_input_h5", None)
+        if h5 is not None and getattr(h5, "isopen", False):
+            return h5
+        return self.input_url
+
+    @property
+    def _output_target(self):
+        """Return open output PyTables handle if available, else ``output_path``."""
+        h5 = getattr(self, "_output_h5", None)
+        if h5 is not None and getattr(h5, "isopen", False):
+            return h5
+        return self.output_path
+
+    def _close_io_handles(self) -> None:
+        """Close open input/output PyTables handles, flushing buffered writes."""
+        out_h5 = getattr(self, "_output_h5", None)
+        self._output_h5 = None
+        in_h5 = getattr(self, "_input_h5", None)
+        self._input_h5 = None
+        try:
+            if out_h5 is not None and getattr(out_h5, "isopen", False):
+                out_h5.close()
+        finally:
+            if in_h5 is not None and getattr(in_h5, "isopen", False):
+                in_h5.close()
 
     def setup(self):
         """
@@ -338,65 +386,83 @@ class LST1PredictionTool(Tool):
         self.log.info("ctlearn version %s", ctlearn_version)
         if self.input_url is None:
             raise ToolConfigurationError("input_url must be specified.")
-        Provenance().add_input_file(self.input_url, role="DL1/Event", add_meta=False)
-        # Validate the prefixes trait dictionary
-        validate_trait_dict(self.prefixes, ["type", "energy", "cameradirection", "all"])
-        # Save dl1 image and parameters tree schemas and tel id for easy access
-        self.image_table_path = "/dl1/event/telescope/image/LST_LSTCam"
-        self.parameter_table_name = "/dl1/event/telescope/parameters/LST_LSTCam"
-        self.tel_id = 1
-        # Collect all configured model path attributes
-        model_paths = [
-            self.load_type_model_from,
-            self.load_energy_model_from,
-            self.load_cameradirection_model_from,
-        ]
-        # Reads the model paths and set up the Keras or PyTorch framework
-        self.framework_type, self.num_devices, self.strategy, self.device = (
-            setup_framework(model_paths)
-        )
-        for model_path in model_paths:
-            if model_path is not None:
-                Provenance().add_input_file(model_path, role="Model", add_meta=False)
-        self.log.info("Framework selected: %s", self.framework_type.value)
-        if self.framework_type == FrameworkType.KERAS:
-            atexit.register(self.strategy._extended._collective_ops._lock.locked)  # type: ignore
-            self.log.info(
-                "Using Keras MirroredStrategy with %d replica(s).", self.num_devices
+        self._input_h5 = None
+        self._output_h5 = None
+        self._input_in_memory = False
+        self._output_in_memory = False
+        self._exit_stack.callback(self._close_io_handles)
+        try:
+            Provenance().add_input_file(
+                self.input_url, role="DL1/Event", add_meta=False
             )
-        elif self.framework_type == FrameworkType.PYTORCH:
-            import torch
-
-            if self.device == torch.device("cpu"):
-                self.log.info("Using PyTorch CPU device.")
-            else:
-                self.log.info(
-                    "Using PyTorch GPU device(s). Count: %d", self.num_devices
+            # Validate the prefixes trait dictionary
+            validate_trait_dict(
+                self.prefixes, ["type", "energy", "cameradirection", "all"]
+            )
+            # Save dl1 image and parameters tree schemas and tel id for easy access
+            self.image_table_path = "/dl1/event/telescope/image/LST_LSTCam"
+            self.parameter_table_name = "/dl1/event/telescope/parameters/LST_LSTCam"
+            self.tel_id = 1
+            # Collect all configured model path attributes
+            model_paths = [
+                self.load_type_model_from,
+                self.load_energy_model_from,
+                self.load_cameradirection_model_from,
+            ]
+            # Reads the model paths and set up the Keras or PyTorch framework
+            self.framework_type, self.num_devices, self.strategy, self.device = (
+                setup_framework(model_paths)
+            )
+            for model_path in model_paths:
+                if model_path is not None:
+                    Provenance().add_input_file(
+                        model_path, role="Model", add_meta=False
+                    )
+            self.log.info("Framework selected: %s", self.framework_type.value)
+            if self.framework_type == FrameworkType.KERAS:
+                atexit.register(
+                    self.strategy._extended._collective_ops._lock.locked  # type: ignore
                 )
-        self._loaded_full_models = {}
-        # Load the models from the specified paths
-        input_shape_type, self.backbone_type, self.head_type = self._load_model(
-            self.load_type_model_from
-        )
-        input_shape_energy, self.backbone_energy, self.head_energy = self._load_model(
-            self.load_energy_model_from
-        )
-        input_shape_direction, self.backbone_direction, self.head_direction = (
-            self._load_model(self.load_cameradirection_model_from)
-        )
-        self.model_type = self._resolve_full_model(self.backbone_type)
-        self.model_energy = self._resolve_full_model(self.backbone_energy)
-        self.model_direction = self._resolve_full_model(self.backbone_direction)
-        # Read table length and compression transforms in a single HDF5 open
-        self.transforms = {
-            "image_scale": 0.0,
-            "image_offset": 0,
-            "peak_time_scale": 0.0,
-            "peak_time_offset": 0,
-        }
-        with tables.open_file(self.input_url) as input_file:
-            self._is_input_simulation = "/simulation" in input_file.root
-            img_node = input_file.get_node(self.image_table_path)
+                self.log.info(
+                    "Using Keras MirroredStrategy with %d replica(s).", self.num_devices
+                )
+            elif self.framework_type == FrameworkType.PYTORCH:
+                import torch
+
+                if self.device == torch.device("cpu"):
+                    self.log.info("Using PyTorch CPU device.")
+                else:
+                    self.log.info(
+                        "Using PyTorch GPU device(s). Count: %d", self.num_devices
+                    )
+            self._loaded_full_models = {}
+            # Load the models from the specified paths
+            input_shape_type, self.backbone_type, self.head_type = self._load_model(
+                self.load_type_model_from
+            )
+            input_shape_energy, self.backbone_energy, self.head_energy = (
+                self._load_model(self.load_energy_model_from)
+            )
+            input_shape_direction, self.backbone_direction, self.head_direction = (
+                self._load_model(self.load_cameradirection_model_from)
+            )
+            self.model_type = self._resolve_full_model(self.backbone_type)
+            self.model_energy = self._resolve_full_model(self.backbone_energy)
+            self.model_direction = self._resolve_full_model(self.backbone_direction)
+            # Read table length and compression transforms in a single persistent HDF5 open
+            self.transforms = {
+                "image_scale": 0.0,
+                "image_offset": 0,
+                "peak_time_scale": 0.0,
+                "peak_time_offset": 0,
+            }
+            self._input_h5, self._input_in_memory = open_hdf5_input(
+                self.input_url,
+                load_in_memory=self.load_in_memory,
+                logger=self.log,
+            )
+            self._is_input_simulation = "/simulation" in self._input_h5.root
+            img_node = self._input_h5.get_node(self.image_table_path)
             self.table_length = len(img_node)
             img_table_v_attrs = img_node._v_attrs
             if "CTAFIELD_3_TRANSFORM_SCALE" in img_table_v_attrs:
@@ -413,54 +479,76 @@ class LST1PredictionTool(Tool):
                 self.transforms["peak_time_offset"] = img_table_v_attrs[
                     "CTAFIELD_4_TRANSFORM_OFFSET"
                 ]
-        # Get the SubarrayDescription of the LST-1 telescope
-        self.subarray = get_lst1_subarray_description(
-            focal_length_choice=self.focal_length_choice
-        )
-        # Write the SubarrayDescription to the output file
-        self.subarray.to_hdf(self.output_path, overwrite=self.overwrite)
-        self.log.info("SubarrayDescription was stored in '%s'", self.output_path)
-        # Initialize the Table data quality query
-        self.quality_query = TableQualityQuery(parent=self)
-        # Copy the pixel rotation of the camera geometry of the subarray in a variable
-        # since the ImageMapper will be derotated the pixels. The pixel rotation
-        # is needed to create a rotated camera frame in order to transform the
-        # predicted camera coordinate offsets back to the correct Alt/Az coordinates.
-        self.pix_rotation = self.subarray.tel[self.tel_id].camera.geometry.pix_rotation
-        # Create the ImageMapper
-        self.image_mapper = ImageMapper.from_name(
-            name=self.image_mapper_type,
-            geometry=self.subarray.tel[self.tel_id].camera.geometry,
-            subarray=self.subarray,
-            parent=self,
-        )
-        self.fast_image_mapper = FastImageMapper(self.image_mapper)
-        # Check if the input shape of the model matches the image shape of the ImageMapper
-        for input_shape in [
-            input_shape_type,
-            input_shape_energy,
-            input_shape_direction,
-        ]:
-            if (
-                input_shape is not None
-                and input_shape[0] != self.image_mapper.image_shape
+            # Get the SubarrayDescription of the LST-1 telescope
+            self.subarray = get_lst1_subarray_description(
+                focal_length_choice=self.focal_length_choice
+            )
+            # Initialize the Table data quality query
+            self.quality_query = TableQualityQuery(parent=self)
+            # Copy the pixel rotation of the camera geometry of the subarray in a variable
+            # since the ImageMapper will be derotated the pixels. The pixel rotation
+            # is needed to create a rotated camera frame in order to transform the
+            # predicted camera coordinate offsets back to the correct Alt/Az coordinates.
+            self.pix_rotation = self.subarray.tel[
+                self.tel_id
+            ].camera.geometry.pix_rotation
+            # Create the ImageMapper
+            self.image_mapper = ImageMapper.from_name(
+                name=self.image_mapper_type,
+                geometry=self.subarray.tel[self.tel_id].camera.geometry,
+                subarray=self.subarray,
+                parent=self,
+            )
+            self.fast_image_mapper = FastImageMapper(self.image_mapper)
+            # Check if the input shape of the model matches the image shape of the ImageMapper
+            for input_shape in [
+                input_shape_type,
+                input_shape_energy,
+                input_shape_direction,
+            ]:
+                if (
+                    input_shape is not None
+                    and input_shape[0] != self.image_mapper.image_shape
+                ):
+                    raise ToolConfigurationError(
+                        f"The input shape of the model ('{input_shape[0]}') does not match "
+                        f"the image shape of the ImageMapper ('{self.image_mapper.image_shape}'). "
+                        f"Use e.g. '--BilinearMapper.interpolation_image_shape={input_shape[0]}' ."
+                    )
+            # Validate that the ImageMapper and each loaded model's conv backend agree
+            image_mappers = {self.image_mapper_type: self.image_mapper}
+            for loaded_model in (
+                self.backbone_type if self.load_type_model_from is not None else None,
+                (
+                    self.backbone_energy
+                    if self.load_energy_model_from is not None
+                    else None
+                ),
+                (
+                    self.backbone_direction
+                    if self.load_cameradirection_model_from is not None
+                    else None
+                ),
             ):
-                raise ToolConfigurationError(
-                    f"The input shape of the model ('{input_shape[0]}') does not match "
-                    f"the image shape of the ImageMapper ('{self.image_mapper.image_shape}'). "
-                    f"Use e.g. '--BilinearMapper.interpolation_image_shape={input_shape[0]}' ."
-                )
-        # Validate that the ImageMapper and each loaded model's conv backend agree
-        image_mappers = {self.image_mapper_type: self.image_mapper}
-        for loaded_model in (
-            self.backbone_type if self.load_type_model_from is not None else None,
-            self.backbone_energy if self.load_energy_model_from is not None else None,
-            self.backbone_direction
-            if self.load_cameradirection_model_from is not None
-            else None,
-        ):
-            if loaded_model is not None:
-                validate_conv_backend(image_mappers, model_conv_backend(loaded_model))
+                if loaded_model is not None:
+                    validate_conv_backend(
+                        image_mappers, model_conv_backend(loaded_model)
+                    )
+            input_size = self.input_url.stat().st_size
+            self._output_h5, self._output_in_memory = open_hdf5_output(
+                self.output_path,
+                mode="w",
+                overwrite=self.overwrite,
+                load_in_memory=self.load_in_memory,
+                estimated_size_bytes=min(input_size, 512 * 1024**2),
+                logger=self.log,
+            )
+            # Write the SubarrayDescription to the output file
+            self.subarray.to_hdf(self._output_target, overwrite=self.overwrite)
+            self.log.info("SubarrayDescription was stored in '%s'", self.output_path)
+        except Exception:
+            self._close_io_handles()
+            raise
 
     def start(self):
         """
@@ -470,7 +558,7 @@ class LST1PredictionTool(Tool):
         loops across epochs, or it iterates through the input dataset to generate
         and save model predictions to the output file.
         """
-        all_identifiers = read_table(self.input_url, self.parameter_table_name)
+        all_identifiers = read_table(self._input_target, self.parameter_table_name)
         all_identifiers.meta = {}
         if self.override_obs_id is not None:
             all_identifiers["obs_id"] = self.override_obs_id
@@ -492,7 +580,7 @@ class LST1PredictionTool(Tool):
         )
         write_table(
             pointing_table,
-            self.output_path,
+            self._output_target,
             f"{DL1_TEL_POINTING_GROUP}/tel_{self.tel_id:03d}",
             overwrite=self.overwrite,
         )
@@ -511,7 +599,7 @@ class LST1PredictionTool(Tool):
         trigger_table.add_column(-1, name="n_trigger_pixels")
         write_table(
             trigger_table,
-            self.output_path,
+            self._output_target,
             DL1_TEL_TRIGGER_TABLE,
             overwrite=self.overwrite,
         )
@@ -528,7 +616,7 @@ class LST1PredictionTool(Tool):
         # Save the dl1 subrray trigger table to the output file
         write_table(
             trigger_table,
-            self.output_path,
+            self._output_target,
             DL1_SUBARRAY_TRIGGER_TABLE,
             overwrite=self.overwrite,
         )
@@ -578,7 +666,7 @@ class LST1PredictionTool(Tool):
         # Save the dl1 parameters table to the output file
         write_table(
             parameter_table,
-            self.output_path,
+            self._output_target,
             f"{DL1_TEL_PARAMETERS_GROUP}/tel_{self.tel_id:03d}",
             overwrite=self.overwrite,
         )
@@ -692,7 +780,7 @@ class LST1PredictionTool(Tool):
             if self.dl2_telescope:
                 write_table(
                     classification_tel_table,
-                    self.output_path,
+                    self._output_target,
                     f"{DL2_TEL_PARTICLETYPE_GROUP}/{self.prefixes['type']}/tel_{self.tel_id:03d}",
                     overwrite=self.overwrite,
                 )
@@ -717,7 +805,7 @@ class LST1PredictionTool(Tool):
                 # Save the prediction to the output file
                 write_table(
                     classification_subarray_table,
-                    self.output_path,
+                    self._output_target,
                     f"{DL2_SUBARRAY_PARTICLETYPE_GROUP}/{self.prefixes['type']}",
                     overwrite=self.overwrite,
                 )
@@ -782,7 +870,7 @@ class LST1PredictionTool(Tool):
             if self.dl2_telescope:
                 write_table(
                     energy_tel_table,
-                    self.output_path,
+                    self._output_target,
                     f"{DL2_TEL_ENERGY_GROUP}/{self.prefixes['energy']}/tel_{self.tel_id:03d}",
                     overwrite=self.overwrite,
                 )
@@ -807,7 +895,7 @@ class LST1PredictionTool(Tool):
                 # Save the prediction to the output file
                 write_table(
                     energy_subarray_table,
-                    self.output_path,
+                    self._output_target,
                     f"{DL2_SUBARRAY_ENERGY_GROUP}/{self.prefixes['energy']}",
                     overwrite=self.overwrite,
                 )
@@ -924,7 +1012,7 @@ class LST1PredictionTool(Tool):
             if self.dl2_telescope:
                 write_table(
                     direction_tel_table,
-                    self.output_path,
+                    self._output_target,
                     f"{DL2_TEL_GEOMETRY_GROUP}/{self.prefixes['cameradirection']}/tel_{self.tel_id:03d}",
                     overwrite=self.overwrite,
                 )
@@ -949,7 +1037,7 @@ class LST1PredictionTool(Tool):
                 # Save the prediction to the output file
                 write_table(
                     direction_subarray_table,
-                    self.output_path,
+                    self._output_target,
                     f"{DL2_SUBARRAY_GEOMETRY_GROUP}/{self.prefixes['cameradirection']}",
                     overwrite=self.overwrite,
                 )
@@ -1000,7 +1088,7 @@ class LST1PredictionTool(Tool):
             # Save the prediction to the output file
             write_table(
                 feature_vector_table,
-                self.output_path,
+                self._output_target,
                 f"{DL1_TEL_GROUP}/features/{self.prefixes['all']}/tel_{self.tel_id:03d}",
                 overwrite=self.overwrite,
             )
@@ -1018,6 +1106,7 @@ class LST1PredictionTool(Tool):
         output file, finalizes tables, and ensures all file handlers are safely closed.
         """
         self._write_product_metadata()
+        self._close_io_handles()
         output_role = (
             "DL2/Event" if (self.dl2_subarray or self.dl2_telescope) else "DL1/Event"
         )
@@ -1032,7 +1121,7 @@ class LST1PredictionTool(Tool):
             return
         write_table(
             self.quality_query.to_table(functions=True),
-            self.output_path,
+            self._output_target,
             stats_path,
             overwrite=self.overwrite,
         )
@@ -1152,11 +1241,17 @@ class LST1PredictionTool(Tool):
         single_tel_id = int(self.subarray.tel_ids[0]) if is_single_tel else None
 
         try:
-            base_metadata = read_ctao_metadata(self.input_url)
+            base_metadata = read_ctao_metadata(self._input_target)
         except (OSError, ValueError, KeyError, ValidationError):
             base_metadata = None
 
-        with tables.open_file(self.output_path, mode="r+") as h5_file:
+        out_h5 = getattr(self, "_output_h5", None)
+        h5_ctx = (
+            contextlib.nullcontext(out_h5)
+            if out_h5 is not None and getattr(out_h5, "isopen", False)
+            else tables.open_file(self.output_path, mode="r+")
+        )
+        with h5_ctx as h5_file:
             data_level = to_ctao_data_level(self._get_data_levels(h5_file))
             sublevel_id = self._get_processing_sublevel(h5_file)
 
@@ -1319,6 +1414,7 @@ class LST1PredictionTool(Tool):
             req_cols,
             io_chunk_size=macro_size,
             prefetch=self.prefetch,
+            h5_file=getattr(self, "_input_h5", None),
         ):
             n_chunk = len(param_idx)
             end_pos = write_pos + n_chunk
@@ -1398,9 +1494,14 @@ class LST1PredictionTool(Tool):
         type_preds, energy_preds, cam_x_preds, cam_y_preds = [], [], [], []
         type_fvs, energy_fvs, dir_fvs = [], [], []
 
-        with tables.open_file(self.input_url, mode="r") as input_file:
-            img_table = input_file.get_node(self.image_table_path)
+        input_h5 = getattr(self, "_input_h5", None)
+        if input_h5 is not None and getattr(input_h5, "isopen", False):
+            img_table = input_h5.get_node(self.image_table_path)
             all_img_cols = tuple(img_table.colnames)
+        else:
+            with tables.open_file(self.input_url, mode="r") as input_file:
+                img_table = input_file.get_node(self.image_table_path)
+                all_img_cols = tuple(img_table.colnames)
 
         for param_idx, col_data in iter_lst1_single_pass_blocks(
             self.input_url,
@@ -1409,6 +1510,7 @@ class LST1PredictionTool(Tool):
             all_img_cols,
             io_chunk_size=macro_size,
             prefetch=self.prefetch,
+            h5_file=input_h5,
         ):
             param_slice = parameter_table[param_idx].copy()
             for colname, col_arr in col_data.items():

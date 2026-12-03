@@ -10,6 +10,7 @@ __all__ = [
     "resolve_matching_row_indices",
 ]
 
+import contextlib
 import logging
 import os
 import queue
@@ -685,6 +686,7 @@ def iter_lst1_macro_blocks(
     *,
     io_chunk_size: int = 4096,
     prefetch: bool = True,
+    h5_file: tables.File | None = None,
 ) -> Iterator[tuple[int, int, dict[str, np.ndarray]]]:
     """Stream macro-blocks of known ``row_indices`` from an LST-1 HDF5 image table.
 
@@ -703,6 +705,8 @@ def iter_lst1_macro_blocks(
     prefetch : bool, default=True
         If ``True`` and multiple macro-blocks exist, read ahead in a background
         thread using a single dedicated HDF5 handle.
+    h5_file : tables.File or None, optional
+        Optional already-open PyTables handle to reuse without closing it.
 
     Yields
     ------
@@ -719,9 +723,14 @@ def iter_lst1_macro_blocks(
     cols = tuple(columns)
     chunk_size = max(1, int(io_chunk_size))
 
+    def _open_ctx():
+        if h5_file is not None:
+            return contextlib.nullcontext(h5_file)
+        return tables.open_file(input_url, mode="r")
+
     if not prefetch or n_rows <= chunk_size:
-        with tables.open_file(input_url, mode="r") as h5_file:
-            table = h5_file.get_node(image_table_path)
+        with _open_ctx() as active_h5:
+            table = active_h5.get_node(image_table_path)
             for start in range(0, n_rows, chunk_size):
                 stop = min(start + chunk_size, n_rows)
                 yield (
@@ -732,8 +741,8 @@ def iter_lst1_macro_blocks(
         return
 
     def _produce(put_item: Any, stop_event: threading.Event) -> None:
-        with tables.open_file(input_url, mode="r") as h5_file:
-            table = h5_file.get_node(image_table_path)
+        with _open_ctx() as active_h5:
+            table = active_h5.get_node(image_table_path)
             for start in range(0, n_rows, chunk_size):
                 if stop_event.is_set():
                     break
@@ -753,6 +762,7 @@ def iter_lst1_single_pass_blocks(
     *,
     io_chunk_size: int = 4096,
     prefetch: bool = True,
+    h5_file: tables.File | None = None,
 ) -> Iterator[tuple[np.ndarray, dict[str, np.ndarray]]]:
     """Stream surviving rows in one sequential PyTables scan without ``col()``.
 
@@ -777,6 +787,8 @@ def iter_lst1_single_pass_blocks(
     prefetch : bool, default=True
         If ``True`` and multiple macro-blocks are required, prefetch blocks in
         a background thread with a single dedicated HDF5 handle.
+    h5_file : tables.File or None, optional
+        Optional already-open PyTables handle to reuse without closing it.
 
     Yields
     ------
@@ -791,6 +803,11 @@ def iter_lst1_single_pass_blocks(
 
     cols = tuple(columns)
     base_chunk = max(1, int(io_chunk_size))
+
+    def _open_ctx():
+        if h5_file is not None:
+            return contextlib.nullcontext(h5_file)
+        return tables.open_file(input_url, mode="r")
 
     def _align_step(table: tables.Table) -> int:
         chunkshape = getattr(table, "chunkshape", None)
@@ -822,8 +839,8 @@ def iter_lst1_single_pass_blocks(
         return param_idx, data
 
     if not prefetch:
-        with tables.open_file(input_url, mode="r") as h5_file:
-            table = h5_file.get_node(image_table_path)
+        with _open_ctx() as active_h5:
+            table = active_h5.get_node(image_table_path)
             table_len = len(table)
             step = _align_step(table)
             for start in range(0, table_len, step):
@@ -834,8 +851,8 @@ def iter_lst1_single_pass_blocks(
         return
 
     def _produce(put_item: Any, stop_event: threading.Event) -> None:
-        with tables.open_file(input_url, mode="r") as h5_file:
-            table = h5_file.get_node(image_table_path)
+        with _open_ctx() as active_h5:
+            table = active_h5.get_node(image_table_path)
             table_len = len(table)
             step = _align_step(table)
             for start in range(0, table_len, step):
