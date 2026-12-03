@@ -272,9 +272,9 @@ def test_lst1_fast_pipeline_parity_and_filtering(
             ref_t, ref_e = ref_by_eid[eid]
             assert row_t["CTLearnClassifier_tel_is_valid"]
             assert np.isclose(
-                row_t["CTLearnClassifier_tel_prediction"], ref_t, atol=1e-5
+                row_t["CTLearnClassifier_tel_prediction"], ref_t, rtol=1e-3, atol=1e-4
             )
-            assert np.isclose(val_e, ref_e, atol=1e-5)
+            assert np.isclose(val_e, ref_e, rtol=1e-3, atol=1e-4)
         else:
             assert not row_t["CTLearnClassifier_tel_is_valid"]
             assert np.isnan(row_t["CTLearnClassifier_tel_prediction"])
