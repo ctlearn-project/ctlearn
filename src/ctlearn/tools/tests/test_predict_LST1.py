@@ -414,3 +414,64 @@ def test_lst1_empty_filtered_events_and_custom_predict_batch(
             == 0
         )
         assert hook_calls == 2
+
+
+@pytest.mark.parametrize("framework", ["Keras", "PyTorch"])
+def test_lst1_prediction_model_cache_reuse(
+    tmp_path,
+    ctlearn_trained_dl1_mono_models,
+    mock_lst1_dl1_file,
+    monkeypatch,
+    framework,
+):
+    """Verify persistent-worker _load_model caching works across Tool instances."""
+    energy_model = ctlearn_trained_dl1_mono_models[f"{framework}_LST_energy"]
+    cached_entries = {}
+    orig_load_model = LST1PredictionTool._load_model
+
+    def cached_load_model(self, path):
+        if path is None:
+            return orig_load_model(self, path)
+        key = str(path)
+        if key not in cached_entries:
+            cached_entries[key] = orig_load_model(self, path)
+        return cached_entries[key]
+
+    monkeypatch.setattr(LST1PredictionTool, "_load_model", cached_load_model)
+
+    out1 = tmp_path / f"cache_run1_{framework}.dl2.h5"
+    out2 = tmp_path / f"cache_run2_{framework}.dl2.h5"
+    base_argv = [
+        f"--input_url={mock_lst1_dl1_file}",
+        "--LST1PredictionTool.batch_size=2",
+        "--LST1PredictionTool.channels=cleaned_image",
+        "--LST1PredictionTool.channels=cleaned_relative_peak_time",
+        "--LST1PredictionTool.image_mapper_type=BilinearMapper",
+        f"--energy_model={energy_model}",
+        "--overwrite",
+    ]
+    assert (
+        run_tool(
+            LST1PredictionTool(),
+            argv=base_argv + [f"--output={out1}", "--no-dl1-features"],
+            cwd=tmp_path,
+        )
+        == 0
+    )
+    assert (
+        run_tool(
+            LST1PredictionTool(),
+            argv=base_argv + [f"--output={out2}", "--no-dl1-features"],
+            cwd=tmp_path,
+        )
+        == 0
+    )
+    assert len(cached_entries) == 1
+    t1 = read_table(out1, "/dl2/event/subarray/energy/CTLearnRegressor")
+    t2 = read_table(out2, "/dl2/event/subarray/energy/CTLearnRegressor")
+    np.testing.assert_allclose(
+        np.asarray(t1["CTLearnRegressor_energy"], dtype=np.float64),
+        np.asarray(t2["CTLearnRegressor_energy"], dtype=np.float64),
+        atol=1e-6,
+        equal_nan=True,
+    )

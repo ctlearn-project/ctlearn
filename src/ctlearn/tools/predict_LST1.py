@@ -5,6 +5,7 @@ Predict the gammaness, energy and arrival direction from lstchain DL1 data.
 __all__ = ["LST1PredictionTool"]
 
 import atexit
+import weakref
 
 import numpy as np
 import tables
@@ -70,6 +71,10 @@ from ctlearn.tools.utils import (
 
 SUBARRAY_EVENT_KEYS = ["obs_id", "event_id"]
 TELESCOPE_EVENT_KEYS = ["obs_id", "event_id", "tel_id"]
+# Keyed weakly by the returned backbone object so persistent worker caches
+# (which intercept Tool._load_model and reuse the returned tuple across Tool
+# instances) still resolve the original full model without leaking memory.
+_FULL_MODELS_BY_BACKBONE: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 
 
 class LST1PredictionTool(Tool):
@@ -354,9 +359,9 @@ class LST1PredictionTool(Tool):
         input_shape_direction, self.backbone_direction, self.head_direction = (
             self._load_model(self.load_cameradirection_model_from)
         )
-        self.model_type = self._loaded_full_models.get(id(self.backbone_type))
-        self.model_energy = self._loaded_full_models.get(id(self.backbone_energy))
-        self.model_direction = self._loaded_full_models.get(id(self.backbone_direction))
+        self.model_type = self._resolve_full_model(self.backbone_type)
+        self.model_energy = self._resolve_full_model(self.backbone_energy)
+        self.model_direction = self._resolve_full_model(self.backbone_direction)
         # Read table length and compression transforms in a single HDF5 open
         self.transforms = {
             "image_scale": 0.0,
@@ -1289,6 +1294,15 @@ class LST1PredictionTool(Tool):
                     )
                 outputs["direction_fvs"][out_start:out_end] = fvs
 
+    def _resolve_full_model(self, backbone):
+        """Resolve the full callable model from ``backbone`` across worker cache hits."""
+        if backbone is None:
+            return None
+        full_model = getattr(self, "_loaded_full_models", {}).get(id(backbone))
+        if full_model is not None:
+            return full_model
+        return _FULL_MODELS_BY_BACKBONE.get(backbone)
+
     def _has_custom_predict_batch(self):
         """Return True when a caller subclassed or monkeypatched ``_predict_batch``."""
         return (
@@ -1319,7 +1333,11 @@ class LST1PredictionTool(Tool):
                         )
                     outputs["type_fvs"][out_start:out_end] = fvs
                 else:
-                    full_model = self.model_type or self.backbone_type
+                    full_model = (
+                        self.model_type
+                        or self._resolve_full_model(self.backbone_type)
+                        or self.backbone_type
+                    )
                     preds = _keras_extract(
                         full_model.predict_on_batch(batch_input), "type"
                     )
@@ -1337,7 +1355,11 @@ class LST1PredictionTool(Tool):
                         )
                     outputs["energy_fvs"][out_start:out_end] = fvs
                 else:
-                    full_model = self.model_energy or self.backbone_energy
+                    full_model = (
+                        self.model_energy
+                        or self._resolve_full_model(self.backbone_energy)
+                        or self.backbone_energy
+                    )
                     preds = _keras_extract(
                         full_model.predict_on_batch(batch_input), "energy"
                     )
@@ -1357,7 +1379,11 @@ class LST1PredictionTool(Tool):
                         )
                     outputs["direction_fvs"][out_start:out_end] = fvs
                 else:
-                    full_model = self.model_direction or self.backbone_direction
+                    full_model = (
+                        self.model_direction
+                        or self._resolve_full_model(self.backbone_direction)
+                        or self.backbone_direction
+                    )
                     preds = _keras_extract(
                         full_model.predict_on_batch(batch_input), "cameradirection"
                     )
@@ -1399,8 +1425,13 @@ class LST1PredictionTool(Tool):
 
             with torch.inference_mode():
                 if self.load_type_model_from is not None:
+                    type_model = (
+                        self.model_type
+                        or self._resolve_full_model(self.backbone_type)
+                        or self.backbone_type
+                    )
                     preds, fvs = _extract_pytorch_outputs(
-                        self.model_type(tensor_data), "type"
+                        type_model(tensor_data), "type"
                     )
                     probs = torch.softmax(preds, dim=1)[:, 1].cpu().numpy()
                     outputs["type"][out_start:out_end] = probs
@@ -1413,8 +1444,13 @@ class LST1PredictionTool(Tool):
                         outputs["type_fvs"][out_start:out_end] = fvs_np
 
                 if self.load_energy_model_from is not None:
+                    energy_model = (
+                        self.model_energy
+                        or self._resolve_full_model(self.backbone_energy)
+                        or self.backbone_energy
+                    )
                     preds, fvs = _extract_pytorch_outputs(
-                        self.model_energy(tensor_data), "energy"
+                        energy_model(tensor_data), "energy"
                     )
                     outputs["energy"][out_start:out_end] = preds[:, 0].cpu().numpy()
                     if self.dl1_features and fvs is not None:
@@ -1426,8 +1462,13 @@ class LST1PredictionTool(Tool):
                         outputs["energy_fvs"][out_start:out_end] = fvs_np
 
                 if self.load_cameradirection_model_from is not None:
+                    direction_model = (
+                        self.model_direction
+                        or self._resolve_full_model(self.backbone_direction)
+                        or self.backbone_direction
+                    )
                     preds, fvs = _extract_pytorch_outputs(
-                        self.model_direction(tensor_data), "cameradirection"
+                        direction_model(tensor_data), "cameradirection"
                     )
                     preds_np = preds.cpu().numpy()
                     outputs["cam_x"][out_start:out_end] = preds_np[:, 0]
@@ -1469,9 +1510,7 @@ class LST1PredictionTool(Tool):
         """
         if self.framework_type == FrameworkType.KERAS:
             if head is None:
-                full_model = getattr(self, "_loaded_full_models", {}).get(
-                    id(backbone), backbone
-                )
+                full_model = self._resolve_full_model(backbone) or backbone
                 preds = full_model.predict_on_batch(input_data)
                 if isinstance(preds, dict):
                     preds = next(iter(preds.values()))
@@ -1501,9 +1540,7 @@ class LST1PredictionTool(Tool):
 
             with torch.inference_mode():
                 if head is None:
-                    full_model = getattr(self, "_loaded_full_models", {}).get(
-                        id(backbone), backbone
-                    )
+                    full_model = self._resolve_full_model(backbone) or backbone
                     out = full_model(tensor_data)
                     if isinstance(out, tuple) and len(out) == 2:
                         preds, fvs = out
@@ -1571,11 +1608,9 @@ class LST1PredictionTool(Tool):
 
             model = keras.saving.load_model(path)
             input_shape = model.input_shape[1:]
-            if self.dl1_features:
-                backbone, head = _split_keras_model(model)
-            else:
-                backbone, head = model.get_layer(index=1), None
+            backbone, head = _split_keras_model(model)
             self._loaded_full_models[id(backbone)] = model
+            _FULL_MODELS_BY_BACKBONE[backbone] = model
             return input_shape, backbone, head
         if self.framework_type == FrameworkType.PYTORCH:
             import torch
@@ -1617,6 +1652,7 @@ class LST1PredictionTool(Tool):
             else:
                 backbone, head = model, None
             self._loaded_full_models[id(backbone)] = full_model
+            _FULL_MODELS_BY_BACKBONE[backbone] = full_model
 
             return None, backbone, head
 

@@ -937,6 +937,9 @@ class PredictCTLearnModel(Tool):
 
         results = {}
         for req_task, (prediction_colname, _, _, _) in loaded_specs.items():
+            if not preds_lists[req_task]:
+                results[req_task] = (Table(), None)
+                continue
             all_preds = np.concatenate(preds_lists[req_task], axis=0)
             predict_data = Table({prediction_colname: all_preds})
             feature_vectors = (
