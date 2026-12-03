@@ -41,3 +41,12 @@ def test_lazy_core_exports(name, module_name):
 def test_unknown_core_export_raises_attribute_error():
     with pytest.raises(AttributeError, match="unknown_core_export"):
         core.unknown_core_export
+
+
+def test_core_utils_reexports_get_stereo_group_keys():
+    from ctlearn.core.utils import __all__ as core_utils_all
+    from ctlearn.core.utils import get_stereo_group_keys as core_get_stereo_group_keys
+    from ctlearn.io.utils import get_stereo_group_keys as io_get_stereo_group_keys
+
+    assert core_utils_all == ["get_stereo_group_keys"]
+    assert core_get_stereo_group_keys is io_get_stereo_group_keys

@@ -7,6 +7,8 @@ __all__ = [
 ]
 
 import atexit
+import contextlib
+import os
 import uuid
 
 import numpy as np
@@ -20,9 +22,14 @@ from astropy.table import (
     vstack,
 )
 from astropy.time import Time
-from ctao_datamodel.models.dataproducts import Software
+from ctao_datamodel.models.dataproducts import (
+    Activity,
+    ObservatoryProcess,
+    ProcessingSublevel,
+    Software,
+)
 from ctapipe.coordinates import CameraFrame, NominalFrame
-from ctapipe.core import Tool
+from ctapipe.core import Provenance, Tool
 from ctapipe.core.tool import ToolConfigurationError
 from ctapipe.core.traits import (
     Bool,
@@ -51,7 +58,14 @@ from ctapipe.io.hdf5dataformat import (
     DL1_TEL_PARAMETERS_GROUP,
     DL1_TEL_POINTING_GROUP,
     DL1_TEL_TRIGGER_TABLE,
+    DL2_SUBARRAY_ENERGY_GROUP,
+    DL2_SUBARRAY_GEOMETRY_GROUP,
     DL2_SUBARRAY_GROUP,
+    DL2_SUBARRAY_PARTICLETYPE_GROUP,
+    DL2_TEL_ENERGY_GROUP,
+    DL2_TEL_GEOMETRY_GROUP,
+    DL2_TEL_GROUP,
+    DL2_TEL_PARTICLETYPE_GROUP,
     FIXED_POINTING_GROUP,
     R0_TEL_GROUP,
     R1_TEL_GROUP,
@@ -103,13 +117,29 @@ TEL_ITER_GROUPS = [
     SIMULATION_PARAMETERS_GROUP,
 ]
 DATALEVEL_TO_GROUP = {
-    DataLevel.R0: R0_TEL_GROUP,
-    DataLevel.R1: R1_TEL_GROUP,
-    DataLevel.DL1_IMAGES: DL1_TEL_IMAGES_GROUP,
-    DataLevel.DL1_PARAMETERS: DL1_TEL_PARAMETERS_GROUP,
-    DataLevel.DL1_MUON: DL1_TEL_MUON_GROUP,
-    DataLevel.DL2: DL2_SUBARRAY_GROUP,
+    DataLevel.R0: (R0_TEL_GROUP,),
+    DataLevel.R1: (R1_TEL_GROUP,),
+    DataLevel.DL1_IMAGES: (DL1_TEL_IMAGES_GROUP,),
+    DataLevel.DL1_PARAMETERS: (DL1_TEL_PARAMETERS_GROUP,),
+    DataLevel.DL1_MUON: (DL1_TEL_MUON_GROUP,),
+    DataLevel.DL2: (DL2_SUBARRAY_GROUP, DL2_TEL_GROUP),
 }
+SUBLEVEL_TO_GROUPS = (
+    (ProcessingSublevel.IMAGES, (DL1_TEL_IMAGES_GROUP,)),
+    (ProcessingSublevel.PARAMETERS, (DL1_TEL_PARAMETERS_GROUP,)),
+    (
+        ProcessingSublevel.GEOMETRY,
+        (DL2_SUBARRAY_GEOMETRY_GROUP, DL2_TEL_GEOMETRY_GROUP),
+    ),
+    (
+        ProcessingSublevel.ENERGY,
+        (DL2_SUBARRAY_ENERGY_GROUP, DL2_TEL_ENERGY_GROUP),
+    ),
+    (
+        ProcessingSublevel.GAMMANESS,
+        (DL2_SUBARRAY_PARTICLETYPE_GROUP, DL2_TEL_PARTICLETYPE_GROUP),
+    ),
+)
 
 
 class PredictCTLearnModel(Tool):
@@ -136,7 +166,7 @@ class PredictCTLearnModel(Tool):
         Set whether to include dl2 telescope-event-wise data in the output file.
     dl2_subarray : bool
         Set whether to include dl2 subarray-event-wise data in the output file.
-    dl1dh_reader : dl1_data_handler.reader.DLDataReader
+    dl1dh_reader : dl1_data_handler.io.reader.base.DLDataReader
         DLDataReader object to read the data.
     dl1dh_reader_type : str
         Type of the DLDataReader to use for the prediction.
@@ -445,6 +475,9 @@ class PredictCTLearnModel(Tool):
         self.framework_type, self.num_devices, self.strategy, self.device = (
             setup_framework(model_paths)
         )
+        for model_path in model_paths:
+            if model_path is not None:
+                Provenance().add_input_file(model_path, role="Model", add_meta=False)
         self.log.info("Framework selected: %s", self.framework_type.value)
         if self.framework_type == FrameworkType.KERAS:
             atexit.register(self.strategy._extended._collective_ops._lock.locked)  # type: ignore
@@ -503,9 +536,18 @@ class PredictCTLearnModel(Tool):
 
     def _overwrite_meta(self):
         """Overwrite CTAO metadata in the output file."""
+        activity_start_time = getattr(self, "activity_start_time", None) or Time.now()
         ctao_metadata = read_ctao_metadata(self.output_path)
         with tables.open_file(self.output_path, mode="r+") as h5_file:
             # Update CTA Activity metadata
+            if ctao_metadata.activity is None:
+                ctao_metadata.activity = Activity(
+                    process=ObservatoryProcess.DATA_PROCESSING,
+                    name=self.name,
+                    id=uuid.uuid4(),
+                    start=activity_start_time,
+                    configuration_id="",
+                )
             ctao_metadata.activity.id = uuid.uuid4()
             ctao_metadata.activity.name = self.name
             ctao_metadata.activity.software = Software(
@@ -513,33 +555,68 @@ class PredictCTLearnModel(Tool):
                 version=ctlearn_version,
                 url=get_repository_url(),
             )
-            ctao_metadata.activity.start = self.activity_start_time
+            ctao_metadata.activity.start = activity_start_time
             ctao_metadata.activity.end = Time.now()
             # Update CTA Product metadata
             ctao_metadata.data.level = to_ctao_data_level(
                 self._get_data_levels(h5_file)
             )
-            ctao_metadata.creation_time = self.activity_start_time
+            ctao_metadata.instance.sublevel_id = self._get_processing_sublevel(
+                h5_file, ctao_metadata.instance.sublevel_id
+            )
+            ctao_metadata.creation_time = activity_start_time
             ctao_metadata.instance.id = uuid.uuid4()
             write_product_metadata_hdf5(
                 product=ctao_metadata,
                 h5file=h5_file,
                 remove_legacy=True,
             )
+        self._register_output_provenance()
+
+    def _register_output_provenance(self):
+        """Register the finalized DL2 output file in ctapipe Provenance."""
+        activity = Provenance().current_activity
+        if activity is not None and activity.output is not None:
+            # Drop the pre-DL2 output entry written by HDF5Merger during setup()
+            # so provenance records only the finalized DL2 metadata.
+            resolved_output = os.path.abspath(self.output_path)
+            activity.output[:] = [
+                entry
+                for entry in activity.output
+                if not (
+                    entry.get("url") == resolved_output and entry.get("role") is None
+                )
+            ]
+        Provenance().add_output_file(self.output_path, role="DL2/Event")
 
     def _get_data_levels(self, h5file) -> list[DataLevel]:
         """Get the data levels present in the HDF5 file."""
         data_levels = sorted(
             (
                 level
-                for level, group in DATALEVEL_TO_GROUP.items()
-                if hasattr(h5file.root, group)
+                for level, groups in DATALEVEL_TO_GROUP.items()
+                if any(group in h5file for group in groups)
             ),
             key=lambda level: level.value,
         )
         if not data_levels:
             raise ValueError(f"No data levels found in output file {self.output_path}")
         return data_levels
+
+    def _get_processing_sublevel(
+        self, h5file, base_sublevel: ProcessingSublevel | None = None
+    ) -> ProcessingSublevel | None:
+        """Get the CTAO processing sublevel flags present in the HDF5 file."""
+        sublevel = base_sublevel or ProcessingSublevel(0)
+        sublevel &= ~(
+            ProcessingSublevel.GEOMETRY
+            | ProcessingSublevel.ENERGY
+            | ProcessingSublevel.GAMMANESS
+        )
+        for sublevel_flag, groups in SUBLEVEL_TO_GROUPS:
+            if any(group in h5file for group in groups):
+                sublevel |= sublevel_flag
+        return sublevel or None
 
     def _ensure_subarray_consistency(self):
         """
@@ -792,92 +869,94 @@ class PredictCTLearnModel(Tool):
                 sort_by_intensity=self.sort_by_intensity,
                 stack_telescope_images=self.stack_telescope_images,
             )
-        # Load the model from the specified path
-        model = keras.saving.load_model(model_path)
-        # Validate that the image mapper(s) and the loaded model's conv backend agree
-        validate_conv_backend(
-            self.dl1dh_reader.image_mappers, model_conv_backend(model)
+        scope = (
+            self.strategy.scope()
+            if self.strategy is not None
+            else contextlib.nullcontext()
         )
-        prediction_colname = (
-            "type"
-            if isinstance(model.layers[-1], keras.layers.Softmax)
-            else model.layers[-1].name
-        )
-        backbone_model, feature_vectors = None, None
+        with scope:
+            # Load the model from the specified path
+            model = keras.saving.load_model(model_path)
+            # Validate that the image mapper(s) and the loaded model's conv backend agree
+            validate_conv_backend(
+                self.dl1dh_reader.image_mappers, model_conv_backend(model)
+            )
+            prediction_colname = (
+                "type"
+                if isinstance(model.layers[-1], keras.layers.Softmax)
+                else model.layers[-1].name
+            )
+            backbone_model, head = None, None
+            if self.dl1_features:
+                # Get the backbone model which is the second layer of the model
+                backbone_model = model.get_layer(index=1)
+                # Create a new head model with the same layers as the original model.
+                # The output of the backbone model is the input of the head model.
+                backbone_output_shape = keras.Input(model.layers[2].input.shape[1:])
+                x = backbone_output_shape
+                for layer in model.layers[2:]:
+                    x = layer(x)
+                head = keras.Model(inputs=backbone_output_shape, outputs=x)
+
+        loaders = [
+            loader
+            for loader in (data_loader, data_loader_last_batch)
+            if loader is not None and len(loader) > 0
+        ]
+        feature_vectors = None
         if self.dl1_features:
-            # Get the backbone model which is the second layer of the model
-            backbone_model = model.get_layer(index=1)
-            # Create a new head model with the same layers as the original model.
-            # The output of the backbone model is the input of the head model.
-            backbone_output_shape = keras.Input(model.layers[2].input.shape[1:])
-            x = backbone_output_shape
-            for layer in model.layers[2:]:
-                x = layer(x)
-            head = keras.Model(inputs=backbone_output_shape, outputs=x)
-            # Apply the backbone model with the data loader to retrieve the feature vectors
-            try:
-                feature_vectors = backbone_model.predict(data_loader)
-            except ValueError as err:
-                if str(err).startswith("Input 0 of layer"):
-                    raise ToolConfigurationError(
-                        "Model input shape does not match the prediction data. "
-                        "This is usually caused by selecting the wrong telescope_id. "
-                        "Please ensure the telescope configuration matches the one used for training."
-                    ) from err
-                raise
-            # Apply the head model with the feature vectors to retrieve the prediction
-            predict_data = Table({prediction_colname: head.predict(feature_vectors)})
-            # Predict the last batch and stack the results to the prediction data
-            if data_loader_last_batch is not None:
-                feature_vectors_last_batch = backbone_model.predict(
-                    data_loader_last_batch
+            fv_batches, pred_batches = [], []
+            for loader in loaders:
+                # Apply the backbone model with the data loader to retrieve the feature vectors
+                try:
+                    batch_fvs = backbone_model.predict(loader)
+                except ValueError as err:
+                    if str(err).startswith("Input 0 of layer"):
+                        raise ToolConfigurationError(
+                            "Model input shape does not match the prediction data. "
+                            "This is usually caused by selecting the wrong telescope_id. "
+                            "Please ensure the telescope configuration matches the one used for training."
+                        ) from err
+                    raise
+                fv_batches.append(batch_fvs)
+                # Apply the head model with the feature vectors to retrieve the prediction
+                pred_batches.append(
+                    Table({prediction_colname: head.predict(batch_fvs)})
                 )
-                feature_vectors = np.concatenate(
-                    (feature_vectors, feature_vectors_last_batch)
-                )
-                predict_data = vstack(
-                    [
-                        predict_data,
-                        Table(
-                            {
-                                prediction_colname: head.predict(
-                                    feature_vectors_last_batch
-                                )
-                            }
-                        ),
-                    ]
-                )
+            feature_vectors = np.concatenate(fv_batches, axis=0) if fv_batches else None
+            predict_data = (
+                vstack(pred_batches)
+                if len(pred_batches) > 1
+                else (pred_batches[0] if pred_batches else Table())
+            )
         else:
-            # Predict the data using the loaded model
-            try:
-                predict_data = model.predict(data_loader)
-            except ValueError as err:
-                if str(err).startswith("Input 0 of layer"):
-                    raise ToolConfigurationError(
-                        "Model input shape does not match the prediction data. "
-                        "This is usually caused by selecting the wrong telescope_id. "
-                        "Please ensure the telescope configuration matches the one used for training."
-                    ) from err
-                raise
-            # Create a astropy table with the prediction results
-            # The classification task has a softmax layer as the last layer
-            # which returns the probabilities for each class in an array, while
-            # the regression tasks have output neurons which returns the
-            # predicted value for the task in a dictionary.
-            if prediction_colname == "type":
-                predict_data = Table({prediction_colname: predict_data})
-            else:
-                predict_data = Table(predict_data)
-            # Predict the last batch and stack the results to the prediction data
-            if data_loader_last_batch is not None:
-                predict_data_last_batch = model.predict(data_loader_last_batch)
+            pred_batches = []
+            for loader in loaders:
+                # Predict the data using the loaded model
+                try:
+                    batch_preds = model.predict(loader)
+                except ValueError as err:
+                    if str(err).startswith("Input 0 of layer"):
+                        raise ToolConfigurationError(
+                            "Model input shape does not match the prediction data. "
+                            "This is usually caused by selecting the wrong telescope_id. "
+                            "Please ensure the telescope configuration matches the one used for training."
+                        ) from err
+                    raise
+                # Create an astropy table with the prediction results.
+                # The classification task has a softmax layer as the last layer
+                # which returns the probabilities for each class in an array, while
+                # the regression tasks have output neurons which returns the
+                # predicted value for the task in a dictionary.
                 if prediction_colname == "type":
-                    predict_data_last_batch = Table(
-                        {prediction_colname: predict_data_last_batch}
-                    )
+                    pred_batches.append(Table({prediction_colname: batch_preds}))
                 else:
-                    predict_data_last_batch = Table(predict_data_last_batch)
-                predict_data = vstack([predict_data, predict_data_last_batch])
+                    pred_batches.append(Table(batch_preds))
+            predict_data = (
+                vstack(pred_batches)
+                if len(pred_batches) > 1
+                else (pred_batches[0] if pred_batches else Table())
+            )
         return predict_data, feature_vectors
 
     def _predict_with_pytorch_model(self, model_path):
@@ -898,7 +977,7 @@ class PredictCTLearnModel(Tool):
         """
         # Load the model and make sure it is not a state dict
         import torch
-        import torch.nn as nn
+        from torch import nn
         from torch.utils.data import BatchSampler, DataLoader, SequentialSampler
 
         from ctlearn.io.pytorch.dataset import PyTorchDataset
@@ -932,6 +1011,13 @@ class PredictCTLearnModel(Tool):
             self.dl1dh_reader.image_mappers, model_conv_backend(model)
         )
         model.eval()
+        if (
+            self.num_devices > 1
+            and self.device.type == "cuda"
+            and not isinstance(model, nn.DataParallel)
+        ):
+            model = nn.DataParallel(model)
+        base_model = model.module if isinstance(model, nn.DataParallel) else model
         # PyTorch DataLoaders natively handle drop_last=False,
         # so we don't need a separate generator for incomplete batches.
         # Replace 'PyTorchDataset' with your actual PyTorch Dataset implementation
@@ -957,13 +1043,13 @@ class PredictCTLearnModel(Tool):
         predictions_dict, feature_vectors_list = {}, []
         with torch.no_grad():
             for batch in data_loader:  # Iterate over DataLoader without subscripting
-                inputs = batch[0].to(self.device)
+                inputs = batch[0].to(self.device, non_blocking=True)
                 predictions, features = model(inputs)
                 if self.dl1_features:
                     feature_vectors_list.append(features.cpu().numpy())
                 # Standardize model outputs into predictions_dict using self.heads_dict
                 if isinstance(predictions, torch.Tensor):
-                    task_name = list(model.head.heads_dict.keys())[0]
+                    task_name = next(iter(base_model.head.heads_dict.keys()))
                     predictions_dict.setdefault(task_name, []).append(
                         predictions.cpu().numpy()
                     )
@@ -1398,75 +1484,51 @@ class PredictCTLearnModel(Tool):
         """
         # Create the feature vector table
         feature_vector_table = example_identifiers.copy()
+        aux_columns = [
+            col
+            for col in ("pointing_azimuth", "pointing_altitude", "time")
+            if col in feature_vector_table.colnames
+        ]
+        if aux_columns:
+            feature_vector_table.remove_columns(aux_columns)
+
         columns_list, shapes_list = [], []
-        if particletype_feature_vectors is not None:
-            is_valid_col = ~np.isnan(
-                np.min(particletype_feature_vectors, axis=1), dtype=bool
+        is_valid_col = None
+        task_feature_vectors = (
+            ("particletype", particletype_feature_vectors),
+            ("energy", energy_feature_vectors),
+            ("geometry", direction_feature_vectors),
+        )
+        for task_name, feature_vectors in task_feature_vectors:
+            if feature_vectors is None:
+                continue
+            task_valid = ~np.isnan(np.min(feature_vectors, axis=1), dtype=bool)
+            is_valid_col = (
+                task_valid if is_valid_col is None else (is_valid_col & task_valid)
             )
-            feature_vector_table.add_column(
-                particletype_feature_vectors,
-                name=f"{self.prefixes['all']}_tel_particletype_feature_vectors",
-            )
+            col_name = f"{self.prefixes['all']}_tel_{task_name}_feature_vectors"
+            feature_vector_table.add_column(feature_vectors, name=col_name)
             if nonexample_identifiers is not None:
-                columns_list.append(
-                    f"{self.prefixes['all']}_tel_particletype_feature_vectors"
-                )
+                columns_list.append(col_name)
                 shapes_list.append(
-                    (
-                        len(nonexample_identifiers),
-                        particletype_feature_vectors.shape[1],
-                    )
+                    (len(nonexample_identifiers), feature_vectors.shape[1])
                 )
-        if energy_feature_vectors is not None:
-            is_valid_col = ~np.isnan(np.min(energy_feature_vectors, axis=1), dtype=bool)
-            feature_vector_table.add_column(
-                energy_feature_vectors,
-                name=f"{self.prefixes['all']}_tel_energy_feature_vectors",
-            )
-            if nonexample_identifiers is not None:
-                columns_list.append(
-                    f"{self.prefixes['all']}_tel_energy_feature_vectors"
-                )
-                shapes_list.append(
-                    (
-                        len(nonexample_identifiers),
-                        energy_feature_vectors.shape[1],
-                    )
-                )
-        if direction_feature_vectors is not None:
-            feature_vector_table.remove_columns(
-                ["pointing_azimuth", "pointing_altitude", "time"]
-            )
-            is_valid_col = ~np.isnan(
-                np.min(direction_feature_vectors, axis=1), dtype=bool
-            )
-            feature_vector_table.add_column(
-                direction_feature_vectors,
-                name=f"{self.prefixes['all']}_tel_geometry_feature_vectors",
-            )
-            if nonexample_identifiers is not None:
-                columns_list.append(
-                    f"{self.prefixes['all']}_tel_geometry_feature_vectors"
-                )
-                shapes_list.append(
-                    (
-                        len(nonexample_identifiers),
-                        direction_feature_vectors.shape[1],
-                    )
-                )
+
+        if is_valid_col is None:
+            is_valid_col = np.zeros(len(example_identifiers), dtype=bool)
+
         # Produce output table with NaNs for missing predictions
-        if nonexample_identifiers is not None:
-            if len(nonexample_identifiers) > 0:
-                nan_table = self._create_nan_table(
-                    nonexample_identifiers,
-                    columns=columns_list,
-                    shapes=shapes_list,
-                    reco_task="all",
-                )
-                feature_vector_table = vstack([feature_vector_table, nan_table])
-                is_valid_col = np.concatenate(
-                    (is_valid_col, np.zeros(len(nonexample_identifiers), dtype=bool))
-                )
+        if nonexample_identifiers is not None and len(nonexample_identifiers) > 0:
+            nan_table = self._create_nan_table(
+                nonexample_identifiers,
+                columns=columns_list,
+                shapes=shapes_list,
+                reco_task="all",
+            )
+            feature_vector_table = vstack([feature_vector_table, nan_table])
+            is_valid_col = np.concatenate(
+                (is_valid_col, np.zeros(len(nonexample_identifiers), dtype=bool))
+            )
         # Add is_valid column to the feature vector table
         feature_vector_table.add_column(
             is_valid_col,

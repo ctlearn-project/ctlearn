@@ -154,3 +154,50 @@ def test_lst1_prediction_rejects_mapper_shape_mismatch(
 
     with pytest.raises(ToolConfigurationError, match="input shape of the model"):
         run_tool(tool, argv=argv, cwd=tmp_path)
+
+
+def test_lst1_prediction_overwrite_flag_and_behavior(
+    tmp_path, mock_lst1_dl1_file, ctlearn_trained_dl1_mono_models
+):
+    assert "overwrite" in LST1PredictionTool.flags
+    assert "no-overwrite" in LST1PredictionTool.flags
+
+    model = ctlearn_trained_dl1_mono_models["PyTorch_LST_energy"]
+    output_file = tmp_path / "overwrite_test.dl2.h5"
+    base_argv = [
+        f"--input_url={mock_lst1_dl1_file}",
+        f"--output={output_file}",
+        "--LST1PredictionTool.batch_size=2",
+        "--LST1PredictionTool.channels=cleaned_image",
+        "--LST1PredictionTool.channels=cleaned_relative_peak_time",
+        "--LST1PredictionTool.image_mapper_type=BilinearMapper",
+        f"--energy_model={model}",
+    ]
+
+    assert (
+        run_tool(
+            LST1PredictionTool(),
+            argv=base_argv + ["--LST1PredictionTool.override_obs_id=111"],
+            cwd=tmp_path,
+        )
+        == 0
+    )
+    assert output_file.exists()
+
+    with pytest.raises(OSError, match="overwrite=False"):
+        run_tool(LST1PredictionTool(), argv=base_argv, cwd=tmp_path)
+
+    assert (
+        run_tool(
+            LST1PredictionTool(),
+            argv=base_argv
+            + [
+                "--LST1PredictionTool.override_obs_id=222",
+                "--overwrite",
+            ],
+            cwd=tmp_path,
+        )
+        == 0
+    )
+    table = read_table(output_file, "/dl2/event/subarray/energy/CTLearnRegressor")
+    assert table["obs_id"][0] == 222

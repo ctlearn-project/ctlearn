@@ -169,3 +169,30 @@ def test_predict_stereo_model_with_dl1_images(
         assert f"CTLearn_{col}_feature_vectors" in feature_table.colnames, (
             f"{col} missing in DL1 feature table {feature_table_path}"
         )
+
+
+def test_predict_stereo_model_dl1_features_subset_of_tasks(
+    tmp_path, ctlearn_trained_dl1_stereo_models, dl1_gamma_file
+):
+    model = ctlearn_trained_dl1_stereo_models["PyTorch_MST_type"]
+    output_file = tmp_path / "stereo_type_only_features.dl2.h5"
+    argv = [
+        f"--input_url={dl1_gamma_file}",
+        f"--output={output_file}",
+        "--PredictCTLearnModel.batch_size=2",
+        "--PredictCTLearnModel.stack_telescope_images=True",
+        "--DLImageReader.mode=stereo",
+        "--DLImageReader.focal_length_choice=EQUIVALENT",
+        "--DLImageReader.allowed_tels=[7, 13, 15]",
+        f"--PredictCTLearnModel.load_type_model_from={model}",
+        "--dl1-features",
+        "--no-dl1-images",
+        "--no-true-images",
+    ]
+    assert run_tool(StereoPredictCTLearnModel(), argv=argv, cwd=tmp_path) == 0
+
+    feature_table = read_table(output_file, f"{DL1_SUBARRAY_GROUP}/features/CTLearn")
+    assert "CTLearn_particletype_feature_vectors" in feature_table.colnames
+    assert "CTLearn_is_valid" in feature_table.colnames
+    assert "CTLearn_energy_feature_vectors" not in feature_table.colnames
+    assert "CTLearn_geometry_feature_vectors" not in feature_table.colnames

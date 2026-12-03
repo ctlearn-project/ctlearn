@@ -364,26 +364,19 @@ class StereoPredictCTLearnModel(PredictCTLearnModel):
                 energy_feature_vectors,
                 direction_feature_vectors,
             )
-            # Loop over the selected telescopes and store the feature vectors
-            # for each telescope in the output file. The feature vectors are stored
-            # in the DL1_TEL_GROUP/features/{self.prefixes['all']}/tel_{tel_id:03d} table.
             # Rename the columns for the stereo mode
-            feature_vector_table.rename_column(
-                f"{self.prefixes['all']}_tel_particletype_feature_vectors",
-                f"{self.prefixes['all']}_particletype_feature_vectors",
-            )
-            feature_vector_table.rename_column(
-                f"{self.prefixes['all']}_tel_energy_feature_vectors",
-                f"{self.prefixes['all']}_energy_feature_vectors",
-            )
-            feature_vector_table.rename_column(
-                f"{self.prefixes['all']}_tel_geometry_feature_vectors",
-                f"{self.prefixes['all']}_geometry_feature_vectors",
-            )
-            feature_vector_table.rename_column(
-                f"{self.prefixes['all']}_tel_is_valid",
-                f"{self.prefixes['all']}_is_valid",
-            )
+            for suffix in (
+                "particletype_feature_vectors",
+                "energy_feature_vectors",
+                "geometry_feature_vectors",
+                "is_valid",
+            ):
+                tel_colname = f"{self.prefixes['all']}_tel_{suffix}"
+                if tel_colname in feature_vector_table.colnames:
+                    feature_vector_table.rename_column(
+                        tel_colname,
+                        f"{self.prefixes['all']}_{suffix}",
+                    )
             feature_vector_table.sort(SUBARRAY_EVENT_KEYS)
             # Save the prediction to the output file
             write_table(

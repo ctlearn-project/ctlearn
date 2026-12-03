@@ -5,7 +5,7 @@ __all__ = ["KerasSequence"]
 import numpy as np
 from keras.utils import Sequence, to_categorical
 
-from ctlearn.core.utils import get_stereo_group_keys
+from ctlearn.io.utils import get_stereo_group_keys
 
 
 class KerasSequence(Sequence):
@@ -58,7 +58,7 @@ class KerasSequence(Sequence):
 
         Parameters
         ----------
-        DLDataReader : dl1_data_handler.reader.DLDataReader
+        DLDataReader : dl1_data_handler.io.reader.base.DLDataReader
             Data reader instance responsible for reading DL1/R1 data files.
         indices : list or numpy.ndarray
             List of event indices to load from the dataset.
@@ -92,7 +92,7 @@ class KerasSequence(Sequence):
                 self.input_shape = self.DLDataReader.input_shape
             elif self.DLDataReader.mode == "stereo":
                 self.input_shape = self.DLDataReader.input_shape[
-                    list(self.DLDataReader.selected_telescopes)[0]
+                    next(iter(self.DLDataReader.selected_telescopes))
                 ]
                 # Reshape inputs into proper dimensions
                 # for the stereo analysis with stacked images
