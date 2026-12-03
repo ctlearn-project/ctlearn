@@ -1,6 +1,9 @@
+import importlib
 import json
 import logging
 import shutil
+import sys
+import warnings
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -12,9 +15,10 @@ import torch
 from ctapipe.core import run_tool
 from ctapipe.core.provenance import Provenance
 from ctapipe.core.tool import ToolConfigurationError
-from ctapipe.core.traits import TraitError
+from ctapipe.core.traits import NoneDefaultNotAllowedWarning, TraitError
 from traitlets.config.loader import Config
 
+import ctlearn.tools as ctlearn_tools
 from ctlearn.conftest import MODEL_FILE_FORMATS, TRAINING_TOOLS
 from ctlearn.tools.keras.train_model import LoggingModelCheckpoint
 
@@ -836,3 +840,42 @@ def test_pytorch_early_stopping_restores_actual_best_weights(tmp_path, monkeypat
         restored[first_param_key].cpu().numpy(),
         best_snapshot[first_param_key].numpy() + 2.0,
     )
+
+
+def test_train_model_import_emits_no_none_default_warning(monkeypatch):
+    """Verify importing TrainCTLearnModel emits no NoneDefaultNotAllowedWarning."""
+    original_module = importlib.import_module("ctlearn.tools.train_model")
+    monkeypatch.delitem(sys.modules, "ctlearn.tools.train_model")
+    monkeypatch.setattr(ctlearn_tools, "train_model", original_module, raising=False)
+
+    with warnings.catch_warnings(record=True) as recorded:
+        warnings.simplefilter("always", NoneDefaultNotAllowedWarning)
+        reloaded_module = importlib.import_module("ctlearn.tools.train_model")
+
+    assert hasattr(reloaded_module, "TrainCTLearnModel")
+    assert [
+        warning
+        for warning in recorded
+        if issubclass(warning.category, NoneDefaultNotAllowedWarning)
+    ] == []
+
+
+@pytest.mark.parametrize("framework", ["Keras", "PyTorch"])
+def test_train_model_rejects_missing_output_dir(framework):
+    """Verify missing output_dir raises ToolConfigurationError in setup()."""
+    tool = TRAINING_TOOLS[framework]()
+
+    with pytest.raises(ToolConfigurationError, match="output_dir must be specified"):
+        tool.setup()
+
+
+@pytest.mark.parametrize("framework", ["Keras", "PyTorch"])
+def test_train_model_rejects_missing_input_dir_signal(tmp_path, framework):
+    """Verify missing input_dir_signal raises ToolConfigurationError in setup()."""
+    tool = TRAINING_TOOLS[framework]()
+    tool.output_dir = tmp_path / "output"
+
+    with pytest.raises(
+        ToolConfigurationError, match="input_dir_signal must be specified"
+    ):
+        tool.setup()

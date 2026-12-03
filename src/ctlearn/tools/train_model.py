@@ -41,8 +41,9 @@ class TrainCTLearnModel(Tool):
     """
 
     input_dir_signal = Path(
+        default_value=None,
         help="Input directory for signal events",
-        allow_none=False,
+        allow_none=True,
         exists=True,
         directory_ok=True,
         file_ok=False,
@@ -104,7 +105,7 @@ class TrainCTLearnModel(Tool):
     output_dir = Path(
         exists=False,
         default_value=None,
-        allow_none=False,
+        allow_none=True,
         directory_ok=True,
         file_ok=False,
         help="Output directory for the trained reconstructor.",
@@ -265,11 +266,15 @@ class TrainCTLearnModel(Tool):
                     f"{option} filename must contain 'tfevents' for TensorBoard "
                     "to discover it."
                 )
+        if self.output_dir is None:
+            raise ToolConfigurationError("output_dir must be specified.")
         # Check if the output directory exists
         if self.output_dir.exists():
             raise ToolConfigurationError(
                 f"Output directory {self.output_dir} already exists."
             )
+        if self.input_dir_signal is None:
+            raise ToolConfigurationError("input_dir_signal must be specified.")
         # Get signal input files
         self.input_url_signal = []
         for signal_pattern in self.file_pattern_signal:
