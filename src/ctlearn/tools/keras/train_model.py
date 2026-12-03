@@ -5,8 +5,8 @@ Tool to train a Keras-based ``CTLearnModel``on R1/DL1a data using the ``DLDataRe
 __all__ = ["LoggingModelCheckpoint", "TrainCTLearnKerasModel"]
 
 import atexit
-import os
 import time
+from typing import ClassVar
 
 import keras
 import tensorflow as tf
@@ -149,7 +149,7 @@ class TrainCTLearnKerasModel(TrainCTLearnModel):
         help="Model path to save the trained keras reconstructor model. Requires a .keras extension.",
     ).tag(config=True)
 
-    aliases = {
+    aliases: ClassVar[dict] = {
         **TrainCTLearnModel.aliases,
         "model-path": "TrainCTLearnKerasModel.model_path",
     }
@@ -163,7 +163,7 @@ class TrainCTLearnKerasModel(TrainCTLearnModel):
         """
         # Set the model path if not provided
         if self.model_path is None:
-            self.model_path = os.path.join(self.output_dir, "ctlearn_model.keras")
+            self.model_path = self.output_dir / "ctlearn_model.keras"
         # Ensure it has the correct .keras extension
         if self.model_path.suffix != ".keras":
             raise ToolConfigurationError(
@@ -189,7 +189,7 @@ class TrainCTLearnKerasModel(TrainCTLearnModel):
             indices=self.validation_indices,
             tasks=self.reco_tasks,
             batch_size=self.batch_size * self.strategy.num_replicas_in_sync,
-            random_seed=self.random_seed,
+            random_seed=None,
             sort_by_intensity=self.sort_by_intensity,
             stack_telescope_images=self.stack_telescope_images,
         )
@@ -202,7 +202,7 @@ class TrainCTLearnKerasModel(TrainCTLearnModel):
         # Model checkpoint callback
         monitor = "val_loss"
         monitor_mode = "min"
-        model_path = f"{self.output_dir}/ctlearn_model.keras"
+        model_path = self.output_dir / "ctlearn_model.keras"
         model_checkpoint_callback = LoggingModelCheckpoint(
             logger=self.log,
             filepath=model_path,
@@ -217,7 +217,7 @@ class TrainCTLearnKerasModel(TrainCTLearnModel):
         )
         # CSV logger callback
         csv_logger_callback = keras.callbacks.CSVLogger(
-            filename=f"{self.output_dir}/training_log.csv", append=True
+            filename=self.output_dir / "training_log.csv", append=True
         )
         self.callbacks = [
             lamba_callback,
@@ -310,7 +310,7 @@ class TrainCTLearnKerasModel(TrainCTLearnModel):
             self.opt = optimizers[self.optimizer["name"]]()
 
             # Get the losses and metrics for the model
-            losses, metrics = self._get_losses_and_mertics(self.reco_tasks)
+            losses, metrics = self._get_losses_and_metrics(self.reco_tasks)
             # Compile the model
             self.log.info("Compiling CTLearn model.")
             self.model.compile(optimizer=self.opt, loss=losses, metrics=metrics)
@@ -327,7 +327,7 @@ class TrainCTLearnKerasModel(TrainCTLearnModel):
         )
         self.log.info("Training and evaluating finished successfully!")
 
-    def _get_losses_and_mertics(self, tasks):
+    def _get_losses_and_metrics(self, tasks):
         """
         Build the fully connected head for the CTLearn model.
 

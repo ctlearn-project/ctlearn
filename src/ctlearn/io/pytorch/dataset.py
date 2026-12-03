@@ -2,11 +2,45 @@
 
 __all__ = ["PyTorchDataset"]
 
+import copy
+import weakref
+from collections import OrderedDict
+
 import numpy as np
+import tables
 import torch
 from torch.utils.data import Dataset
 
 from ctlearn.core.utils import get_stereo_group_keys
+
+
+def _close_reader_files(files):
+    """Close any open PyTables file handles owned by a worker reader."""
+    for file_handle in list(files.values()):
+        if getattr(file_handle, "isopen", False):
+            file_handle.close()
+
+
+def _detach_component_for_pickle(component):
+    """Shallow-copy a ctapipe Component without mutating its live traitlet state."""
+    detached = copy.copy(component)
+    if hasattr(component, "_trait_values"):
+        detached._trait_values = component._trait_values.copy()
+        detached._trait_values["parent"] = None
+    if hasattr(component, "_trait_notifiers"):
+        detached._trait_notifiers = {}
+    if hasattr(component, "_trait_validators"):
+        detached._trait_validators = {}
+    return detached
+
+
+def _strip_table_indices(table):
+    """Return a shallow copy of an Astropy Table without indices for pickling."""
+    stripped = table.copy(copy_data=False)
+    for idx in list(stripped.indices):
+        col_names = tuple(col.info.name for col in idx.columns)
+        stripped.remove_indices(col_names[0] if len(col_names) == 1 else col_names)
+    return stripped
 
 
 def _to_float32_array(data):
@@ -49,6 +83,9 @@ class PyTorchDataset(Dataset):
         self.tasks = tasks
         self.sort_by_intensity = sort_by_intensity
         self.stack_telescope_images = stack_telescope_images
+        self._reader_file_paths = None
+        self._reader_index_columns = None
+        self._reader_stereo_group_keys = None
 
         # Convert Keras (H, W, C) input_shape to PyTorch (C, H, W)
         if self.DLDataReader.__class__.__name__ != "DLFeatureVectorReader":
@@ -66,6 +103,67 @@ class PyTorchDataset(Dataset):
             # Permute Keras (H, W, C) to PyTorch (C, H, W) via unpacking
             h, w, c = keras_shape
             self.input_shape = (c, h, w)
+
+    def __getstate__(self):
+        """Serialize dataset without open PyTables handles, parent refs, or Astropy indices."""
+        state = self.__dict__.copy()
+        reader = self.DLDataReader
+        if hasattr(reader, "files"):
+            reader_copy = _detach_component_for_pickle(reader)
+            if getattr(reader, "quality_query", None) is not None:
+                reader_copy.quality_query = _detach_component_for_pickle(
+                    reader.quality_query
+                )
+            if isinstance(getattr(reader, "image_mappers", None), dict):
+                reader_copy.image_mappers = {
+                    name: _detach_component_for_pickle(mapper)
+                    for name, mapper in reader.image_mappers.items()
+                }
+            if getattr(reader, "example_identifiers", None) is not None:
+                state["_reader_index_columns"] = [
+                    tuple(col.info.name for col in idx.columns)
+                    for idx in reader.example_identifiers.indices
+                ]
+                reader_copy.example_identifiers = _strip_table_indices(
+                    reader.example_identifiers
+                )
+            if getattr(reader, "example_identifiers_grouped", None) is not None:
+                state["_reader_stereo_group_keys"] = list(
+                    reader.example_identifiers_grouped.groups.keys.colnames
+                )
+                reader_copy.example_identifiers_grouped = None
+            state["_reader_file_paths"] = list(reader.files.keys())
+            reader_copy.files = OrderedDict()
+            state["DLDataReader"] = reader_copy
+        return state
+
+    def __setstate__(self, state):
+        """Restore dataset state and rebuild Astropy table indices/groups."""
+        self.__dict__.update(state)
+        if getattr(self.DLDataReader, "example_identifiers", None) is not None:
+            for col_names in self._reader_index_columns or ():
+                self.DLDataReader.example_identifiers.add_index(
+                    col_names[0] if len(col_names) == 1 else list(col_names)
+                )
+            if self._reader_stereo_group_keys:
+                self.DLDataReader.example_identifiers_grouped = (
+                    self.DLDataReader.example_identifiers.group_by(
+                        self._reader_stereo_group_keys
+                    )
+                )
+
+    def _ensure_reader_files_open(self):
+        """Open independent read-only PyTables handles inside spawned workers."""
+        if (
+            self._reader_file_paths
+            and hasattr(self.DLDataReader, "files")
+            and not self.DLDataReader.files
+        ):
+            self.DLDataReader.files = OrderedDict(
+                (filename, tables.open_file(filename, mode="r"))
+                for filename in self._reader_file_paths
+            )
+            weakref.finalize(self, _close_reader_files, self.DLDataReader.files)
 
     def __len__(self):
         """
@@ -94,6 +192,7 @@ class PyTorchDataset(Dataset):
         labels : torch.Tensor or dict of torch.Tensor
             Target label tensor or dictionary of tensors corresponding to configured tasks.
         """
+        self._ensure_reader_files_open()
         # Support both single index lookup and batch slice lookup
         if isinstance(idx, (int, np.integer)):
             batch_indices = [self.indices[idx]]

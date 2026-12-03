@@ -3,11 +3,11 @@ This module defines the ``CTLearnModel`` classes, which holds the basic function
 """
 
 __all__ = [
-    "build_fully_connect_keras_head",
     "KerasConvBackend",
-    "KerasSingleCNN",
-    "KerasResNet",
     "KerasLoadedModel",
+    "KerasResNet",
+    "KerasSingleCNN",
+    "build_fully_connect_keras_head",
 ]
 
 from functools import partial
@@ -190,6 +190,12 @@ class KerasSingleCNN(SingleCNN, KerasConvBackend):
         numbers_list = [layer["number"] for layer in self.architecture]
 
         x = network_input
+        # Apply initial padding if specified
+        if self.init_padding > 0:
+            x = keras.layers.ZeroPadding2D(
+                padding=self.init_padding,
+                name=self.backbone_name + "_padding",
+            )(x)
         if self.batchnorm:
             x = keras.layers.BatchNormalization(momentum=0.99)(x)
 
@@ -731,15 +737,25 @@ class KerasLoadedModel(LoadedModel):
 
         # Define the input layer from the input shape
         network_input = keras.Input(shape=input_shape)
-        # Set the backbone model to be trainable or not
-        for layer in self.model.layers:
-            if layer.name.endswith("_block"):
-                backbone_layer = self.model.get_layer(layer.name)
-                self.backbone_name = backbone_layer.name
-                backbone_layer.trainable = self.trainable_backbone
+        # Locate the backbone layer (prefer CTLearn's '*_block' sub-model)
+        backbone_layer = next(
+            (layer for layer in self.model.layers if layer.name.endswith("_block")),
+            None,
+        )
+        if backbone_layer is None:
+            if len(self.model.layers) > 1:
+                backbone_layer = self.model.get_layer(index=1)
+            else:
+                raise ValueError(
+                    "Could not find a backbone layer ending with '_block' or at "
+                    f"index 1 in loaded Keras model {self.model.name!r}."
+                )
+        self.backbone_name = backbone_layer.name
+        backbone_layer.trainable = self.trainable_backbone
         network_output = backbone_layer(network_input)
         # Create the backbone model
         backbone_model = keras.Model(
             network_input, network_output, name=self.backbone_name
         )
+        backbone_model.trainable = self.trainable_backbone
         return backbone_model, network_input

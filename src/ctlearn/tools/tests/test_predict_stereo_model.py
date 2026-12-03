@@ -138,7 +138,7 @@ def test_predict_stereo_model_with_dl1_images(
                 assert col in tel_events[tel_id].colnames, (
                     f"{col} missing in DL2 file {output_file.name}"
                 )
-                assert tel_events[tel_id][col][0] is not np.nan, (
+                assert not np.any(np.isnan(tel_events[tel_id][col][0])), (
                     f"{col} has NaN values in DL2 file {output_file.name}"
                 )
         # Check subarray-wise data
@@ -156,7 +156,7 @@ def test_predict_stereo_model_with_dl1_images(
             assert col in subarray_events.colnames, (
                 f"{col} missing in DL2 file {output_file.name}"
             )
-            assert subarray_events[col][0] is not np.nan, (
+            assert not np.any(np.isnan(subarray_events[col][0])), (
                 f"{col} has NaN values in DL2 file {output_file.name}"
             )
     # Check that the DL1 feature table was created and contains the expected columns

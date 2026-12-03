@@ -10,11 +10,11 @@ from ctapipe.core.traits import Bool, CaselessStrEnum, Dict, Int, List, Path, Un
 from ctlearn.tools.utils import validate_trait_dict
 
 __all__ = [
-    "ConvBackend",
     "CTLearnModel",
-    "SingleCNN",
-    "ResNet",
+    "ConvBackend",
     "LoadedModel",
+    "ResNet",
+    "SingleCNN",
 ]
 
 from abc import ABC
@@ -168,7 +168,6 @@ class CTLearnModel(Component):
         network_input : keras.Input
             Keras input layer object for the backbone model.
         """
-        pass
 
 
 class SingleCNN(CTLearnModel):
@@ -417,8 +416,7 @@ class LoadedModel(CTLearnModel):
             parent=parent,
             **kwargs,
         )
-        # Load the fully connected head from the loaded model or build a new one
+        # Validate the head traits with the provided tasks when overwriting the head
         if self.overwrite_head:
-            self.backbone_model(self.input_layer)
-            # Validate the head trait with the provided tasks
             validate_trait_dict(self.head_layers, tasks)
+            validate_trait_dict(self.head_activation_function, tasks)

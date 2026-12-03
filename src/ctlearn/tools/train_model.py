@@ -7,6 +7,7 @@ __all__ = ["TrainCTLearnModel"]
 import json
 import shutil
 from abc import abstractmethod
+from typing import ClassVar
 
 import numpy as np
 from ctapipe.core import Tool
@@ -40,8 +41,9 @@ class TrainCTLearnModel(Tool):
     """
 
     input_dir_signal = Path(
+        default_value=None,
         help="Input directory for signal events",
-        allow_none=False,
+        allow_none=True,
         exists=True,
         directory_ok=True,
         file_ok=False,
@@ -101,9 +103,9 @@ class TrainCTLearnModel(Tool):
     ).tag(config=True)
 
     output_dir = Path(
-        exits=False,
+        exists=False,
         default_value=None,
-        allow_none=False,
+        allow_none=True,
         directory_ok=True,
         file_ok=False,
         help="Output directory for the trained reconstructor.",
@@ -228,7 +230,7 @@ class TrainCTLearnModel(Tool):
         ),
     ).tag(config=True)
 
-    aliases = {
+    aliases: ClassVar[dict] = {
         "signal": "TrainCTLearnModel.input_dir_signal",
         "background": "TrainCTLearnModel.input_dir_background",
         "pattern-signal": "TrainCTLearnModel.file_pattern_signal",
@@ -264,11 +266,15 @@ class TrainCTLearnModel(Tool):
                     f"{option} filename must contain 'tfevents' for TensorBoard "
                     "to discover it."
                 )
+        if self.output_dir is None:
+            raise ToolConfigurationError("output_dir must be specified.")
         # Check if the output directory exists
         if self.output_dir.exists():
             raise ToolConfigurationError(
                 f"Output directory {self.output_dir} already exists."
             )
+        if self.input_dir_signal is None:
+            raise ToolConfigurationError("input_dir_signal must be specified.")
         # Get signal input files
         self.input_url_signal = []
         for signal_pattern in self.file_pattern_signal:
@@ -350,8 +356,7 @@ class TrainCTLearnModel(Tool):
         # Set up the data loaders for training and validation
         self.indices = list(range(self.dl1dh_reader.get_n_events()))
         # Shuffle the indices before the training/validation split
-        np.random.seed(self.random_seed)
-        np.random.shuffle(self.indices)
+        np.random.default_rng(self.random_seed).shuffle(self.indices)
         self.n_validation_examples = int(
             self.validation_split * self.dl1dh_reader.get_n_events()
         )
@@ -383,7 +388,7 @@ class TrainCTLearnModel(Tool):
     @abstractmethod
     def setup_framework(self):
         """This is an abstract method for the setup of the framework-specific training tool."""
-        pass  # pragma: no cover
+        # pragma: no cover
 
     def finish(self):
         """Finalize the tool execution, copy outputs to custom paths, and write configuration and provenance logs."""
@@ -394,17 +399,20 @@ class TrainCTLearnModel(Tool):
     def _copy_outputs_to_custom_paths(self):
         """Copy selected outputs to their custom paths."""
         # Copy the trained model to the custom path if selected
-        output_dir_model_path = (
-            self.output_dir / f"ctlearn_model{self.model_path.suffix}"
-        )
-        if self.model_path != output_dir_model_path:
-            shutil.copy2(output_dir_model_path, self.model_path)
+        if self.model_path is not None:
+            output_dir_model_path = (
+                self.output_dir / f"ctlearn_model{self.model_path.suffix}"
+            )
+            if self.model_path.resolve() != output_dir_model_path.resolve():
+                self.model_path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(output_dir_model_path, self.model_path)
         # Copy the training log to the custom path if selected
         csv_summary = self.output_dir / "training_log.csv"
         if (
             self.csv_summary_path is not None
             and csv_summary.resolve() != self.csv_summary_path.resolve()
         ):
+            self.csv_summary_path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(csv_summary, self.csv_summary_path)
         for directory, destination in (
             ("train", self.tensorboard_train_log_path),
@@ -413,7 +421,13 @@ class TrainCTLearnModel(Tool):
             if destination is None:
                 continue
             source_dir = self.output_dir / directory
-            event_file = [path for path in source_dir.glob("events.out.tfevents.*")][0]
+            event_files = sorted(source_dir.glob("events.out.tfevents.*"))
+            if not event_files:
+                raise FileNotFoundError(
+                    "No TensorBoard event file matching 'events.out.tfevents.*' "
+                    f"found in {source_dir}."
+                )
+            event_file = event_files[0]
             if event_file.resolve() != destination.resolve():
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(event_file, destination)

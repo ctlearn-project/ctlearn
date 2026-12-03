@@ -4,15 +4,15 @@ Tool to train a PyTorch-based ``CTLearnModel`` on R1/DL1a data using the ``DLDat
 
 __all__ = ["TrainCTLearnPyTorchModel"]
 
-import os
 import time
+from typing import ClassVar
 
 import torch
-import torch.nn as nn
 import torchmetrics
 from ctapipe.core.tool import ToolConfigurationError
 from ctapipe.core.traits import Bool, Int, Path, classes_with_traits
 from dl1_data_handler.io.reader.base import DLDataReader
+from torch import nn
 from torch.utils.data import (
     BatchSampler,
     DataLoader,
@@ -110,7 +110,7 @@ class TrainCTLearnPyTorchModel(TrainCTLearnModel):
         help="Set whether to keep data loader worker processes alive between epochs.",
     ).tag(config=True)
 
-    aliases = {
+    aliases: ClassVar[dict] = {
         **TrainCTLearnModel.aliases,
         "model-path": "TrainCTLearnPyTorchModel.model_path",
     }
@@ -124,7 +124,7 @@ class TrainCTLearnPyTorchModel(TrainCTLearnModel):
         """
         # Set the model path if not provided
         if self.model_path is None:
-            self.model_path = os.path.join(self.output_dir, "ctlearn_model.pth")
+            self.model_path = self.output_dir / "ctlearn_model.pth"
         # Ensure it has the correct .pth extension
         if self.model_path.suffix != ".pth":
             raise ToolConfigurationError(
@@ -167,7 +167,7 @@ class TrainCTLearnPyTorchModel(TrainCTLearnModel):
         }
 
         if self.num_workers > 0:
-            dataloader_kwargs["multiprocessing_context"] = "fork"
+            dataloader_kwargs["multiprocessing_context"] = "spawn"
 
         # Init the PyTorchDataLoader
         self.training_dataset = PyTorchDataset(
@@ -205,13 +205,9 @@ class TrainCTLearnPyTorchModel(TrainCTLearnModel):
         )
 
         # Set up TensorBoard writers for train and validation and CSV logging path
-        self.train_writer = SummaryWriter(
-            log_dir=os.path.join(self.output_dir, "train")
-        )
-        self.val_writer = SummaryWriter(
-            log_dir=os.path.join(self.output_dir, "validation")
-        )
-        self.csv_log_path = os.path.join(self.output_dir, "training_log.csv")
+        self.train_writer = SummaryWriter(log_dir=self.output_dir / "train")
+        self.val_writer = SummaryWriter(log_dir=self.output_dir / "validation")
+        self.csv_log_path = self.output_dir / "training_log.csv"
 
         # Initialize TorchMetrics according to reconstruction tasks
         self.train_metrics = self._get_task_metrics()
@@ -241,7 +237,7 @@ class TrainCTLearnPyTorchModel(TrainCTLearnModel):
         self.csv_headers.append("val_loss")
 
         # Write CSV header if file doesn't exist
-        if not os.path.exists(self.csv_log_path):
+        if not self.csv_log_path.exists():
             with open(self.csv_log_path, "w") as f:
                 f.write(",".join(self.csv_headers) + "\n")
 
@@ -310,8 +306,8 @@ class TrainCTLearnPyTorchModel(TrainCTLearnModel):
         best_val_loss = float("inf")
         patience_counter = 0
         best_model_weights = None
-        model_save_path = os.path.join(self.output_dir, "ctlearn_model.pth")
-        state_dict_save_path = os.path.join(self.output_dir, "ctlearn_state_dict.pth")
+        model_save_path = self.output_dir / "ctlearn_model.pth"
+        state_dict_save_path = self.output_dir / "ctlearn_state_dict.pth"
 
         for epoch_idx in range(self.n_epochs):
             epoch_start = time.perf_counter()
@@ -374,12 +370,10 @@ class TrainCTLearnPyTorchModel(TrainCTLearnModel):
             if validation_improved:
                 best_val_loss = val_loss
                 patience_counter = 0
-                state_dict = (
-                    self.model.module.state_dict()
-                    if isinstance(self.model, nn.DataParallel)
-                    else self.model.state_dict()
-                )
-                best_model_weights = state_dict
+                state_dict = unwrapped_model.state_dict()
+                best_model_weights = {
+                    k: v.detach().cpu().clone() for k, v in state_dict.items()
+                }
                 previous_loss = (
                     "None"
                     if previous_best_val_loss == float("inf")
@@ -416,11 +410,7 @@ class TrainCTLearnPyTorchModel(TrainCTLearnModel):
                 )
 
             if not self.save_best_validation_only:
-                state_dict = (
-                    self.model.module.state_dict()
-                    if isinstance(self.model, nn.DataParallel)
-                    else self.model.state_dict()
-                )
+                state_dict = unwrapped_model.state_dict()
                 # Save state_dict (tensors only)
                 torch.save(state_dict, state_dict_save_path)
                 # Save full model and config
@@ -439,20 +429,27 @@ class TrainCTLearnPyTorchModel(TrainCTLearnModel):
             if self.scheduler is not None:
                 self.scheduler.step(val_loss)
 
-            if self.early_stopping is not None:
-                if patience_counter >= self.early_stopping["patience"]:
-                    self.log.info("Early stopping triggered at epoch %d.", epoch_idx)
-                    if (
-                        self.early_stopping["restore_best_weights"]
-                        and best_model_weights is not None
-                    ):
-                        unwrapped_model = (
-                            self.model.module
-                            if isinstance(self.model, nn.DataParallel)
-                            else self.model
-                        )
-                        unwrapped_model.load_state_dict(best_model_weights)
-                    break
+            if (
+                self.early_stopping is not None
+                and patience_counter >= self.early_stopping["patience"]
+            ):
+                self.log.info("Early stopping triggered at epoch %d.", epoch_idx)
+                break
+
+        if (
+            self.n_epochs > 0
+            and self.early_stopping is not None
+            and self.early_stopping["restore_best_weights"]
+            and best_model_weights is not None
+        ):
+            unwrapped_model = (
+                self.model.module
+                if isinstance(
+                    self.model, (nn.DataParallel, nn.parallel.DistributedDataParallel)
+                )
+                else self.model
+            )
+            unwrapped_model.load_state_dict(best_model_weights)
 
         # Close the TensorBoard writers
         self.train_writer.close()

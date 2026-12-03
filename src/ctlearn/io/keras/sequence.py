@@ -78,10 +78,15 @@ class KerasSequence(Sequence):
         super().__init__(**kwargs)
         "Initialization"
         self.DLDataReader = DLDataReader
-        self.indices = indices
+        self.indices = list(indices)
         self.tasks = tasks
         self.batch_size = batch_size
         self.random_seed = random_seed
+        self._rng = (
+            np.random.default_rng(self.random_seed)
+            if self.random_seed is not None
+            else None
+        )
         self.on_epoch_end()
         self.stack_telescope_images = stack_telescope_images
         self.sort_by_intensity = sort_by_intensity
@@ -92,7 +97,7 @@ class KerasSequence(Sequence):
                 self.input_shape = self.DLDataReader.input_shape
             elif self.DLDataReader.mode == "stereo":
                 self.input_shape = self.DLDataReader.input_shape[
-                    list(self.DLDataReader.selected_telescopes)[0]
+                    next(iter(self.DLDataReader.selected_telescopes))
                 ]
                 # Reshape inputs into proper dimensions
                 # for the stereo analysis with stacked images
@@ -122,12 +127,12 @@ class KerasSequence(Sequence):
         Updates indices after each epoch. If a random seed is provided, the indices are shuffled.
 
         This method is called at the end of each epoch to ensure that the data is shuffled
-        if the shuffle attribute is set to True. This helps in improving the training process
-        by providing the model with a different order of data in each epoch.
+        when a random seed is provided. This helps improve the training process by
+        providing the model with a different order of data in each epoch without
+        mutating the global NumPy RNG state.
         """
-        if self.random_seed is not None:
-            np.random.seed(self.random_seed)
-            np.random.shuffle(self.indices)
+        if self._rng is not None:
+            self._rng.shuffle(self.indices)
 
     def __getitem__(self, index):
         """
