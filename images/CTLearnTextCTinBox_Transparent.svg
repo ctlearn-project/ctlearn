@@ -1,11 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-24 -24 1244 635" width="1244" height="635" role="img" aria-label="CTLearn Logo">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -12 1220 611" width="1220" height="611" role="img" aria-label="CTLearn Logo">
   <style>
     .logo {
-      filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.38)) drop-shadow(0 0 8px rgba(0, 0, 0, 0.22));
+      filter: drop-shadow(0 1.5px 1.8px rgba(0, 0, 0, 0.38)) drop-shadow(0 0 2.2px rgba(0, 0, 0, 0.18));
     }
     @media (prefers-color-scheme: dark) {
       .logo {
-        filter: drop-shadow(0 0 2.5px rgba(255, 255, 255, 0.9)) drop-shadow(0 0 6.5px rgba(255, 255, 255, 0.35));
+        filter: drop-shadow(0 0 1.2px rgba(255, 255, 255, 0.85)) drop-shadow(0 0 2.6px rgba(255, 255, 255, 0.28));
       }
     }
   </style>
