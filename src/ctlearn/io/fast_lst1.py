@@ -40,10 +40,20 @@ SUPPORTED_CHANNELS = (
 )
 _SUPPORTED_CHANNEL_SET = frozenset(SUPPORTED_CHANNELS)
 
+
+def _select_numba_threading_layer() -> str:
+    """Prefer OpenMP when Numba's OpenMP backend is available, else workqueue."""
+    try:
+        from numba.np.ufunc import omppool as _omppool  # noqa: F401
+    except (ImportError, OSError):
+        return "workqueue"
+    return "omp"
+
+
 if nb is not None:
     if "NUMBA_THREADING_LAYER" not in os.environ:
-        # Avoid TBB version warnings in environments shipping an older TBB runtime.
-        nb.config.THREADING_LAYER = "omp"
+        # Avoid TBB version warnings while falling back to workqueue on macOS without OpenMP.
+        nb.config.THREADING_LAYER = _select_numba_threading_layer()
     if "NUMBA_NUM_THREADS" not in os.environ and "OMP_NUM_THREADS" in os.environ:
         try:
             _omp_threads = int(os.environ["OMP_NUM_THREADS"])

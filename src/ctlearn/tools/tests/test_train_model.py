@@ -13,6 +13,7 @@ from ctapipe.core.traits import TraitError
 from traitlets.config.loader import Config
 
 from ctlearn.conftest import MODEL_FILE_FORMATS, TRAINING_TOOLS
+from ctlearn.io import memory
 from ctlearn.io.memory import RamStagingDir
 from ctlearn.tools import train_model as train_model_mod
 from ctlearn.tools.keras.train_model import LoggingModelCheckpoint
@@ -676,10 +677,22 @@ def test_train_model_load_in_memory_staging_and_cleanup(
     shutil.copy(dl1_gamma_file, signal_dir)
     output_dir = tmp_path / "train_ram_out"
 
+    fake_shm = None
+    if memory.get_shm_free_bytes() is None:
+        fake_shm = tmp_path / "fake_shm"
+        fake_shm.mkdir()
+        monkeypatch.setattr(
+            train_model_mod,
+            "get_shm_free_bytes",
+            lambda shm_dir=fake_shm: memory.get_shm_free_bytes(fake_shm),
+        )
+
     staged_roots = []
     orig_init = RamStagingDir.__init__
 
     def tracked_init(self, *args, **kwargs):
+        if fake_shm is not None and not args and "shm_dir" not in kwargs:
+            kwargs["shm_dir"] = fake_shm
         orig_init(self, *args, **kwargs)
         staged_roots.append(self.root)
 

@@ -13,6 +13,7 @@ from ctapipe.io.hdf5dataformat import (
 from dl1_data_handler.io.reader.base import DLDataReader
 
 from ctlearn.conftest import MODEL_FILE_FORMATS
+from ctlearn.io import memory
 from ctlearn.io.memory import RamStagingDir
 from ctlearn.tools import predict_model as predict_model_mod
 from ctlearn.tools.predict_stereo_model import StereoPredictCTLearnModel
@@ -357,10 +358,22 @@ def test_predict_stereo_load_in_memory_parity_provenance_and_fallback(
         == 0
     )
 
+    fake_shm = None
+    if memory.get_shm_free_bytes() is None:
+        fake_shm = tmp_path / "fake_shm"
+        fake_shm.mkdir()
+        monkeypatch.setattr(
+            predict_model_mod,
+            "get_shm_free_bytes",
+            lambda shm_dir=fake_shm: memory.get_shm_free_bytes(fake_shm),
+        )
+
     staged_roots = []
     orig_init = RamStagingDir.__init__
 
     def tracked_init(self, *args, **kwargs):
+        if fake_shm is not None and not args and "shm_dir" not in kwargs:
+            kwargs["shm_dir"] = fake_shm
         orig_init(self, *args, **kwargs)
         staged_roots.append(self.root)
 

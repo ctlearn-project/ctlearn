@@ -1,3 +1,4 @@
+import sys
 import warnings
 
 import numpy as np
@@ -478,3 +479,8 @@ def test_iter_lst1_blocks_reuses_open_handle_without_closing(
             np.concatenate([x[2]["image"] for x in got_mb]),
             np.concatenate([x[2]["image"] for x in ref_mb]),
         )
+
+
+def test_select_numba_threading_layer_falls_back_to_workqueue(monkeypatch):
+    monkeypatch.setitem(sys.modules, "numba.np.ufunc.omppool", None)
+    assert fast_lst1._select_numba_threading_layer() == "workqueue"
