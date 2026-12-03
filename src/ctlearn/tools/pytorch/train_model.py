@@ -331,9 +331,13 @@ class TrainCTLearnPyTorchModel(TrainCTLearnModel):
                 epoch_start = time.perf_counter()
                 current_lr = float(self.opt.param_groups[0]["lr"])
                 progress.start_epoch(epoch_idx, total_batches=total_train_batches)
-                train_loss, train_metric_vals = self._train_epoch(
-                    progress=progress, current_lr=current_lr
-                )
+                self._active_training_progress = progress
+                self._active_current_lr = current_lr
+                try:
+                    train_loss, train_metric_vals = self._train_epoch()
+                finally:
+                    self._active_training_progress = None
+                    self._active_current_lr = None
                 val_loss, val_metric_vals = self._validate_epoch()
                 epoch_duration = time.perf_counter() - epoch_start
                 epochs_completed = epoch_idx + 1
@@ -524,6 +528,10 @@ class TrainCTLearnPyTorchModel(TrainCTLearnModel):
         tuple
             The average training loss and a dictionary of computed training metrics for the epoch.
         """
+        if progress is None:
+            progress = getattr(self, "_active_training_progress", None)
+        if current_lr is None:
+            current_lr = getattr(self, "_active_current_lr", None)
         self.model.train()
         for m in self.train_metrics.values():
             m.reset()

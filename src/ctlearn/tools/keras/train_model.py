@@ -313,11 +313,18 @@ class TrainCTLearnKerasModel(TrainCTLearnModel):
             steps_per_epoch = len(self.training_loader)
         except TypeError:
             steps_per_epoch = None
+        initial_lr = getattr(
+            self,
+            "learning_rate",
+            self.optimizer.get("base_learning_rate")
+            if isinstance(self.optimizer, dict)
+            else None,
+        )
         self._rich_progress_callback = RichProgressCallback(
             n_epochs=self.n_epochs,
             steps_per_epoch=steps_per_epoch,
             logger=self.log,
-            initial_lr=self.learning_rate,
+            initial_lr=initial_lr,
         )
         # Model checkpoint callback
         monitor = "val_loss"
