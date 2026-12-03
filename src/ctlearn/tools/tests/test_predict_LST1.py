@@ -154,3 +154,95 @@ def test_lst1_prediction_rejects_mapper_shape_mismatch(
 
     with pytest.raises(ToolConfigurationError, match="input shape of the model"):
         run_tool(tool, argv=argv, cwd=tmp_path)
+
+
+@pytest.mark.parametrize("embed_mapper", [False, True])
+def test_predict_lst1_onnx_models_match_pytorch(
+    tmp_path, ctlearn_trained_dl1_mono_models, mock_lst1_dl1_file, embed_mapper
+):
+    """Export trained PyTorch LST mono models to ONNX and verify DL2 parity."""
+    from ctlearn.inference.export import export_pytorch_to_onnx
+
+    onnx_dir = tmp_path / "onnx_models"
+    onnx_dir.mkdir(parents=True, exist_ok=True)
+    pt_models = {}
+    onnx_models = {}
+    for reco_task in ["type", "energy", "cameradirection"]:
+        key = f"PyTorch_LST_{reco_task}"
+        pt_models[reco_task] = ctlearn_trained_dl1_mono_models[key]
+        onnx_path = onnx_dir / f"{reco_task}.onnx"
+        export_pytorch_to_onnx(
+            pt_models[reco_task],
+            onnx_path,
+            embed_mapper=embed_mapper,
+            mapper_mode="auto",
+            include_features=True,
+        )
+        onnx_models[reco_task] = onnx_path
+
+    dl2_pt = tmp_path / "pytorch.dl2.h5"
+    dl2_onnx = tmp_path / "onnx.dl2.h5"
+    common_args = [
+        f"--input_url={mock_lst1_dl1_file}",
+        "--LST1PredictionTool.batch_size=2",
+        "--LST1PredictionTool.channels=cleaned_image",
+        "--LST1PredictionTool.channels=cleaned_relative_peak_time",
+        "--LST1PredictionTool.image_mapper_type=BilinearMapper",
+        "--dl1-features",
+        "--dl2-telescope",
+        "--overwrite",
+    ]
+
+    assert (
+        run_tool(
+            LST1PredictionTool(),
+            argv=common_args
+            + [
+                f"--output={dl2_pt}",
+                f"--type_model={pt_models['type']}",
+                f"--energy_model={pt_models['energy']}",
+                f"--cameradirection_model={pt_models['cameradirection']}",
+            ],
+            cwd=tmp_path,
+        )
+        == 0
+    )
+
+    onnx_tool = LST1PredictionTool()
+    assert (
+        run_tool(
+            onnx_tool,
+            argv=common_args
+            + [
+                f"--output={dl2_onnx}",
+                f"--type_model={onnx_models['type']}",
+                f"--energy_model={onnx_models['energy']}",
+                f"--cameradirection_model={onnx_models['cameradirection']}",
+            ],
+            cwd=tmp_path,
+        )
+        == 0
+    )
+    if embed_mapper:
+        assert onnx_tool.image_mapper is None
+
+    with (
+        TableLoader(dl2_pt, pointing=True, focal_length_choice="EFFECTIVE") as loader_pt,
+        TableLoader(
+            dl2_onnx, pointing=True, focal_length_choice="EFFECTIVE"
+        ) as loader_onnx,
+    ):
+        ev_pt = loader_pt.read_subarray_events(dl2=True)
+        ev_onnx = loader_onnx.read_subarray_events(dl2=True)
+        for col in [
+            "CTLearnClassifier_prediction",
+            "CTLearnRegressor_energy",
+            "CTLearnCameraReconstructor_alt",
+            "CTLearnCameraReconstructor_az",
+        ]:
+            np.testing.assert_allclose(
+                np.asarray(ev_onnx[col]),
+                np.asarray(ev_pt[col]),
+                rtol=1e-3,
+                atol=1e-4,
+            )

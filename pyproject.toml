@@ -76,6 +76,16 @@ all = [
     "pyirf ~=0.14.0",
 ]
 
+onnx = [
+    "onnx>=1.16",
+    "onnxruntime>=1.18",
+]
+
+tensorrt = [
+    "ctlearn[onnx]",
+    "tensorrt>=8.6",
+]
+
 tests = [
     "ctlearn",
     "pytest >=9.0",
@@ -117,6 +127,7 @@ ctlearn-train-pytorch-model = "ctlearn.tools.pytorch.train_model:main"
 ctlearn-predict-mono-model = "ctlearn.tools.predict_mono_model:main"
 ctlearn-predict-stereo-model = "ctlearn.tools.predict_stereo_model:main"
 ctlearn-predict-LST1= "ctlearn.tools.predict_LST1:main"
+ctlearn-export-model = "ctlearn.tools.export_model:main"
 
 [tool.setuptools_scm]
 version_file = "src/ctlearn/_version.py"

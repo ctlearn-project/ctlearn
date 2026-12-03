@@ -1,13 +1,14 @@
 """ctlearn command line tools."""
 
 __all__ = [
-    "TrainCTLearnModel",
-    "TrainCTLearnKerasModel",
-    "LoggingModelCheckpoint",
-    "TrainCTLearnPyTorchModel",
+    "ExportCTLearnModel",
     "LST1PredictionTool",
+    "LoggingModelCheckpoint",
     "MonoPredictCTLearnModel",
     "StereoPredictCTLearnModel",
+    "TrainCTLearnKerasModel",
+    "TrainCTLearnModel",
+    "TrainCTLearnPyTorchModel",
 ]
 
 
@@ -43,4 +44,8 @@ def __getattr__(name):
         from .predict_stereo_model import StereoPredictCTLearnModel
 
         return StereoPredictCTLearnModel
+    if name == "ExportCTLearnModel":
+        from .export_model import ExportCTLearnModel
+
+        return ExportCTLearnModel
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
