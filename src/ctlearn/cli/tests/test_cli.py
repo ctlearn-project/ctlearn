@@ -83,6 +83,14 @@ def _reset_cli_state():
     ctlearn_logger.propagate = orig_propagate
 
 
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+def _strip_ansi(text: str) -> str:
+    """Remove ANSI SGR escape sequences for visible-text assertions."""
+    return _ANSI_RE.sub("", text)
+
+
 def _make_interactive_console(
     width: int = 100, height: int = 25, **kwargs
 ) -> tuple[Console, io.StringIO]:
@@ -128,7 +136,7 @@ def test_banner_wide_narrow_non_tty_and_no_color(monkeypatch):
     # Wide interactive terminal renders full ASCII art + full title
     wide_con, wide_buf = _make_interactive_console(width=100)
     print_banner(console=wide_con)
-    wide_out = wide_buf.getvalue()
+    wide_out = _strip_ansi(wide_buf.getvalue())
     assert DEFAULT_TITLE in wide_out
     assert "====^====" in wide_out
 
@@ -136,7 +144,7 @@ def test_banner_wide_narrow_non_tty_and_no_color(monkeypatch):
     BannerManager().reset()
     med_con, med_buf = _make_interactive_console(width=40)
     print_banner(console=med_con)
-    med_out = med_buf.getvalue()
+    med_out = _strip_ansi(med_buf.getvalue())
     assert "CTLearn" in med_out
     assert "Deep Learning for Cherenkov" in med_out
     assert "====^====" in med_out
@@ -145,7 +153,7 @@ def test_banner_wide_narrow_non_tty_and_no_color(monkeypatch):
     BannerManager().reset()
     small_con, small_buf = _make_interactive_console(width=22)
     print_banner(console=small_con)
-    small_out = small_buf.getvalue()
+    small_out = _strip_ansi(small_buf.getvalue())
     assert SMALL_BANNER.strip("\n").splitlines()[-1].strip() in small_out
     assert "====^====" not in small_out
 
@@ -153,7 +161,7 @@ def test_banner_wide_narrow_non_tty_and_no_color(monkeypatch):
     BannerManager().reset()
     tiny_con, tiny_buf = _make_interactive_console(width=12)
     print_banner(console=tiny_con)
-    tiny_out = tiny_buf.getvalue()
+    tiny_out = _strip_ansi(tiny_buf.getvalue())
     assert "CTLearn" in tiny_out
     assert "===^===" not in tiny_out
 

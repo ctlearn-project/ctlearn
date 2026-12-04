@@ -92,10 +92,10 @@ def _banner(
         return title_line
 
     rich_text = Text("\n".join(art), no_wrap=True)
-    rich_text.highlight_regex(r"\*", CTLEARN_YELLOW)
-    rich_text.highlight_regex(r"[:/\\|.\-]", CTLEARN_CYAN)
-    rich_text.highlight_regex(r"\+", CTLEARN_BLUE)
-    rich_text.highlight_regex(r"[\[\]O=_^]", CTLEARN_GREY)
+    rich_text.highlight_regex(r"\*+", CTLEARN_YELLOW)
+    rich_text.highlight_regex(r"[:/\\|.\-]+", CTLEARN_CYAN)
+    rich_text.highlight_regex(r"\++", CTLEARN_BLUE)
+    rich_text.highlight_regex(r"[\[\]O=_^]+", CTLEARN_GREY)
 
     if console.width >= len(title) + 6 or not description:
         content: RenderableType = Align.center(rich_text)
