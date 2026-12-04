@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import inspect
 import io
 import json
 import os
@@ -786,19 +787,23 @@ def _export_wrapped_torch_to_onnx(
         dynamic_axes[out_name] = {0: "batch_size"}
 
     buf = io.BytesIO()
+    export_kwargs: dict[str, Any] = {
+        "export_params": True,
+        "opset_version": opset_version,
+        "do_constant_folding": True,
+        "input_names": [input_name],
+        "output_names": output_names,
+        "dynamic_axes": dynamic_axes,
+    }
+    if "dynamo" in inspect.signature(torch.onnx.export).parameters:
+        export_kwargs["dynamo"] = False
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         torch.onnx.export(
             wrapper,
             (dummy_input,),
             buf,
-            dynamo=False,
-            export_params=True,
-            opset_version=opset_version,
-            do_constant_folding=True,
-            input_names=[input_name],
-            output_names=output_names,
-            dynamic_axes=dynamic_axes,
+            **export_kwargs,
         )
 
     onnx_model = onnx.load_model_from_string(buf.getvalue())
@@ -1217,17 +1222,17 @@ def export_keras_to_onnx(
         n_pixels = helper_mapper.n_pixels
         mapper_type = helper_mapper.mapper_type
         mapper_mode_resolved = "gather"
-        flat_idx = tf.constant(helper_mapper.indices.numpy(), dtype=tf.int32)
-        weights_tf = tf.constant(helper_mapper.weights.numpy(), dtype=tf.float32)
+        flat_idx = np.asarray(helper_mapper.indices.numpy(), dtype=np.int32)
+        weights_arr = np.asarray(helper_mapper.weights.numpy(), dtype=np.float32)
 
         raw_in = keras.Input(shape=(n_channels, n_pixels), name="raw_image")
-        gathered = tf.gather(raw_in, flat_idx, axis=2)
-        gathered = tf.reshape(
+        gathered = keras.ops.take(raw_in, flat_idx, axis=2)
+        gathered = keras.ops.reshape(
             gathered, (-1, n_channels, height * width, helper_mapper.k_max)
         )
-        mapped = tf.reduce_sum(gathered * weights_tf, axis=-1)
-        mapped = tf.reshape(mapped, (-1, n_channels, height, width))
-        mapped_nhwc = tf.transpose(mapped, (0, 2, 3, 1))
+        mapped = keras.ops.sum(gathered * weights_arr, axis=-1)
+        mapped = keras.ops.reshape(mapped, (-1, n_channels, height, width))
+        mapped_nhwc = keras.ops.transpose(mapped, (0, 2, 3, 1))
         export_model = keras.Model(inputs=raw_in, outputs=export_model(mapped_nhwc))
 
     in_spec_shape = (

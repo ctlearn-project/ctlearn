@@ -5,6 +5,7 @@ from __future__ import annotations
 import builtins
 import contextlib
 import importlib.util
+import inspect
 import json
 import os
 import sys
@@ -163,18 +164,22 @@ def test_image_mapper_module_parity_and_memory(
     # Standalone ONNX export + dynamic batch ORT check
     onnx_path = tmp_path / f"{mapper_name}.onnx"
     dummy = torch.randn(2, 2, lst1_geometry.n_pixels)
+    export_kwargs: dict[str, object] = {
+        "opset_version": 17,
+        "input_names": ["raw_image"],
+        "output_names": ["mapped_image"],
+        "dynamic_axes": {
+            "raw_image": {0: "batch_size"},
+            "mapped_image": {0: "batch_size"},
+        },
+    }
+    if "dynamo" in inspect.signature(torch.onnx.export).parameters:
+        export_kwargs["dynamo"] = False
     torch.onnx.export(
         mod,
         (dummy,),
         str(onnx_path),
-        dynamo=False,
-        opset_version=17,
-        input_names=["raw_image"],
-        output_names=["mapped_image"],
-        dynamic_axes={
-            "raw_image": {0: "batch_size"},
-            "mapped_image": {0: "batch_size"},
-        },
+        **export_kwargs,
     )
     if mapper_name == "BilinearMapper":
         assert onnx_path.stat().st_size < 1_000_000
@@ -1721,3 +1726,125 @@ def test_missing_onnx_raises_clear_importerror(tmp_path, monkeypatch):
     monkeypatch.setattr(builtins, "__import__", fake_import)
     with pytest.raises(ImportError, match=r"ctlearn\[onnx\]"):
         read_onnx_metadata(tmp_path / "dummy.onnx")
+
+
+@requires_onnx
+def test_export_keras_to_onnx_mocked_tf2onnx(tmp_path, monkeypatch, lst1_geometry):
+    """Test Keras ONNX export metadata, embedded gather mapper, and FP16 via mocked tf2onnx."""
+    import keras
+    import onnx
+    from onnx import TensorProto, helper, numpy_helper
+
+    backbone_in = keras.Input(shape=(110, 110, 2), name="backbone_in")
+    bb = keras.layers.GlobalAveragePooling2D()(backbone_in)
+    bb = keras.layers.Dense(
+        16,
+        kernel_initializer="zeros",
+        bias_initializer=keras.initializers.Constant(0.5),
+    )(bb)
+    backbone = keras.Model(inputs=backbone_in, outputs=bb, name="backbone")
+
+    img_in = keras.Input(shape=(110, 110, 2), name="image")
+    feats = backbone(img_in)
+    energy_out = keras.layers.Dense(
+        1,
+        kernel_initializer="zeros",
+        bias_initializer=keras.initializers.Constant(1.0),
+        name="energy",
+    )(feats)
+    keras_model = keras.Model(inputs=img_in, outputs=energy_out)
+    keras_path = tmp_path / "tiny_keras.keras"
+    keras_model.save(keras_path)
+
+    def _fake_from_keras(export_model, input_signature=None, opset=17):
+        spec = input_signature[0]
+        in_name = spec.name
+        in_dims = ["batch_size" if d is None else int(d) for d in spec.shape]
+        include_feats = len(export_model.outputs) > 1
+
+        idx0 = numpy_helper.from_array(np.array([0], dtype=np.int64), name="idx0")
+        c16 = numpy_helper.from_array(np.array([16], dtype=np.int64), name="c16")
+        weights = numpy_helper.from_array(
+            np.zeros((16, 1), dtype=np.float32), name="w_zero"
+        )
+        bias = numpy_helper.from_array(np.array([1.0], dtype=np.float32), name="b_one")
+        fill_val = numpy_helper.from_array(np.array([0.5], dtype=np.float32), name="v")
+
+        nodes = [
+            helper.make_node("Shape", [in_name], ["in_shape"]),
+            helper.make_node("Gather", ["in_shape", "idx0"], ["b_dim"], axis=0),
+            helper.make_node("Concat", ["b_dim", "c16"], ["feat_shape"], axis=0),
+            helper.make_node(
+                "ConstantOfShape", ["feat_shape"], ["features"], value=fill_val
+            ),
+            helper.make_node("MatMul", ["features", "w_zero"], ["mm"]),
+            helper.make_node("Add", ["mm", "b_one"], ["energy"]),
+        ]
+        outputs = [
+            helper.make_tensor_value_info(
+                "energy", TensorProto.FLOAT, ["batch_size", 1]
+            )
+        ]
+        if include_feats:
+            outputs.append(
+                helper.make_tensor_value_info(
+                    "features", TensorProto.FLOAT, ["batch_size", 16]
+                )
+            )
+        graph = helper.make_graph(
+            nodes,
+            "fake_keras_onnx",
+            [helper.make_tensor_value_info(in_name, TensorProto.FLOAT, in_dims)],
+            outputs,
+            initializer=[idx0, c16, weights, bias],
+        )
+        model_proto = helper.make_model(
+            graph,
+            opset_imports=[helper.make_opsetid("", int(opset))],
+            ir_version=8,
+        )
+        onnx.checker.check_model(model_proto)
+        return model_proto, {}
+
+    fake_tf2onnx = types.SimpleNamespace(
+        convert=types.SimpleNamespace(from_keras=_fake_from_keras)
+    )
+    monkeypatch.setitem(sys.modules, "tf2onnx", fake_tf2onnx)
+
+    mapper = ImageMapper.from_name("BilinearMapper", geometry=lst1_geometry)
+
+    mapped_path = tmp_path / "keras_mapped.onnx"
+    export_keras_to_onnx(
+        keras_path,
+        mapped_path,
+        image_mapper=mapper,
+        embed_mapper=False,
+        include_features=False,
+        fp16=False,
+        validate=True,
+    )
+    meta_mapped = read_onnx_metadata(mapped_path)
+    assert meta_mapped["source_framework"] == "keras"
+    assert meta_mapped["embedded_mapper"] is False
+    assert meta_mapped["image_shape"] == [110, 110]
+    assert meta_mapped["n_channels"] == 2
+    assert meta_mapped["precision"] == "fp32"
+    assert meta_mapped["type_output_is_logits"] is False
+
+    embed_fp16_path = tmp_path / "keras_embed_fp16.onnx"
+    export_keras_to_onnx(
+        keras_path,
+        embed_fp16_path,
+        image_mapper=mapper,
+        embed_mapper=True,
+        include_features=True,
+        fp16=True,
+        validate=True,
+    )
+    meta_embed = read_onnx_metadata(embed_fp16_path)
+    assert meta_embed["source_framework"] == "keras"
+    assert meta_embed["embedded_mapper"] is True
+    assert meta_embed["mapper_mode"] == "gather"
+    assert meta_embed["include_features"] is True
+    assert meta_embed["precision"] == "fp16"
+    assert meta_embed["n_pixels"] == lst1_geometry.n_pixels
