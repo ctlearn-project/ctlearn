@@ -11,6 +11,7 @@ __all__ = [
 ]
 
 import contextlib
+import importlib
 import logging
 import os
 import queue
@@ -44,7 +45,7 @@ _SUPPORTED_CHANNEL_SET = frozenset(SUPPORTED_CHANNELS)
 def _select_numba_threading_layer() -> str:
     """Prefer OpenMP when Numba's OpenMP backend is available, else workqueue."""
     try:
-        from numba.np.ufunc import omppool as _omppool  # noqa: F401
+        importlib.import_module("numba.np.ufunc.omppool")
     except (ImportError, OSError):
         return "workqueue"
     return "omp"

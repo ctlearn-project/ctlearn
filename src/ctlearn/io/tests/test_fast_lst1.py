@@ -483,4 +483,7 @@ def test_iter_lst1_blocks_reuses_open_handle_without_closing(
 
 def test_select_numba_threading_layer_falls_back_to_workqueue(monkeypatch):
     monkeypatch.setitem(sys.modules, "numba.np.ufunc.omppool", None)
+    ufunc_mod = sys.modules.get("numba.np.ufunc")
+    if ufunc_mod is not None:
+        monkeypatch.delattr(ufunc_mod, "omppool", raising=False)
     assert fast_lst1._select_numba_threading_layer() == "workqueue"
