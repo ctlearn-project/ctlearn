@@ -22,6 +22,7 @@ from torch.utils.data import (
 from torch.utils.tensorboard import SummaryWriter
 
 import ctlearn.core.pytorch.model  # noqa: F401  # Register model subclasses.
+from ctlearn.cli import print_summary_panel, run_cli, training_progress
 from ctlearn.core.model import CTLearnModel
 from ctlearn.io.pytorch.dataset import PyTorchDataset
 from ctlearn.tools.train_model import TrainCTLearnModel
@@ -312,87 +313,146 @@ class TrainCTLearnPyTorchModel(TrainCTLearnModel):
         best_model_weights = None
         model_save_path = os.path.join(self.output_dir, "ctlearn_model.pth")
         state_dict_save_path = os.path.join(self.output_dir, "ctlearn_state_dict.pth")
+        train_start = time.perf_counter()
+        epochs_completed = 0
+        final_train_loss = None
+        final_val_loss = None
+        final_lr = self.learning_rate
 
-        for epoch_idx in range(self.n_epochs):
-            epoch_start = time.perf_counter()
-            train_loss, train_metric_vals = self._train_epoch()
-            val_loss, val_metric_vals = self._validate_epoch()
-            epoch_duration = time.perf_counter() - epoch_start
+        try:
+            total_train_batches = len(self.training_loader)
+        except TypeError:
+            total_train_batches = None
 
-            epoch_metrics = [
-                ("loss", train_loss),
-                *train_metric_vals.items(),
-                ("val_loss", val_loss),
-            ]
-            epoch_metrics.extend(
-                (f"val_{name}", value) for name, value in val_metric_vals.items()
-            )
-            metrics_summary = " - ".join(
-                f"{name}: {value:.4f}" for name, value in epoch_metrics
-            )
-            self.log.info(
-                "Epoch %d/%d - %s - time: %.2fs",
-                epoch_idx + 1,
-                self.n_epochs,
-                metrics_summary,
-                epoch_duration,
-            )
+        with training_progress(
+            self.n_epochs, description="Training (PyTorch)"
+        ) as progress:
+            for epoch_idx in range(self.n_epochs):
+                epoch_start = time.perf_counter()
+                current_lr = float(self.opt.param_groups[0]["lr"])
+                progress.start_epoch(epoch_idx, total_batches=total_train_batches)
+                self._active_training_progress = progress
+                self._active_current_lr = current_lr
+                try:
+                    train_loss, train_metric_vals = self._train_epoch()
+                finally:
+                    self._active_training_progress = None
+                    self._active_current_lr = None
+                val_loss, val_metric_vals = self._validate_epoch()
+                epoch_duration = time.perf_counter() - epoch_start
+                epochs_completed = epoch_idx + 1
+                final_train_loss = train_loss
+                final_val_loss = val_loss
+                final_lr = current_lr
+                progress.finish_epoch(loss=train_loss, val_loss=val_loss, lr=current_lr)
 
-            # Record CSV Row (0-indexed epochs matching Keras CSVLogger)
-            row_dict = {"epoch": epoch_idx, "loss": train_loss, "val_loss": val_loss}
-            for k, v in train_metric_vals.items():
-                row_dict[k] = v
-            for k, v in val_metric_vals.items():
-                row_dict[f"val_{k}"] = v
-
-            row_str = ",".join(str(row_dict[col]) for col in self.csv_headers)
-            with open(self.csv_log_path, "a") as f:
-                f.write(row_str + "\n")
-
-            # TensorBoard metrics training and validation
-            self.train_writer.add_scalar("epoch_loss", train_loss, epoch_idx)
-            for k, v in train_metric_vals.items():
-                self.train_writer.add_scalar(f"epoch_{k}", v, epoch_idx)
-            self.train_writer.flush()
-            self.val_writer.add_scalar("epoch_loss", val_loss, epoch_idx)
-            for k, v in val_metric_vals.items():
-                self.val_writer.add_scalar(f"epoch_{k}", v, epoch_idx)
-            self.val_writer.flush()
-
-            # Unwrap model if wrapped with DataParallel / DistributedDataParallel
-            unwrapped_model = (
-                self.model.module
-                if isinstance(
-                    self.model, (nn.DataParallel, nn.parallel.DistributedDataParallel)
+                epoch_metrics = [
+                    ("loss", train_loss),
+                    *train_metric_vals.items(),
+                    ("val_loss", val_loss),
+                ]
+                epoch_metrics.extend(
+                    (f"val_{name}", value) for name, value in val_metric_vals.items()
                 )
-                else self.model
-            )
-
-            # Checkpoint saving & Early stopping logic
-            previous_best_val_loss = best_val_loss
-            validation_improved = val_loss < best_val_loss
-            if validation_improved:
-                best_val_loss = val_loss
-                patience_counter = 0
-                state_dict = (
-                    self.model.module.state_dict()
-                    if isinstance(self.model, nn.DataParallel)
-                    else self.model.state_dict()
-                )
-                best_model_weights = state_dict
-                previous_loss = (
-                    "None"
-                    if previous_best_val_loss == float("inf")
-                    else f"{previous_best_val_loss:.5f}"
+                metrics_summary = " - ".join(
+                    f"{name}: {value:.4f}" for name, value in epoch_metrics
                 )
                 self.log.info(
-                    "Epoch %d: val_loss improved from %s to %.5f, saving model to %s",
+                    "Epoch %d/%d - %s - time: %.2fs",
                     epoch_idx + 1,
-                    previous_loss,
-                    val_loss,
-                    model_save_path,
+                    self.n_epochs,
+                    metrics_summary,
+                    epoch_duration,
                 )
-                if self.save_best_validation_only:
+
+                # Record CSV Row (0-indexed epochs matching Keras CSVLogger)
+                row_dict = {
+                    "epoch": epoch_idx,
+                    "loss": train_loss,
+                    "val_loss": val_loss,
+                }
+                for k, v in train_metric_vals.items():
+                    row_dict[k] = v
+                for k, v in val_metric_vals.items():
+                    row_dict[f"val_{k}"] = v
+
+                row_str = ",".join(str(row_dict[col]) for col in self.csv_headers)
+                with open(self.csv_log_path, "a") as f:
+                    f.write(row_str + "\n")
+
+                # TensorBoard metrics training and validation
+                self.train_writer.add_scalar("epoch_loss", train_loss, epoch_idx)
+                for k, v in train_metric_vals.items():
+                    self.train_writer.add_scalar(f"epoch_{k}", v, epoch_idx)
+                self.train_writer.flush()
+                self.val_writer.add_scalar("epoch_loss", val_loss, epoch_idx)
+                for k, v in val_metric_vals.items():
+                    self.val_writer.add_scalar(f"epoch_{k}", v, epoch_idx)
+                self.val_writer.flush()
+
+                # Unwrap model if wrapped with DataParallel / DistributedDataParallel
+                unwrapped_model = (
+                    self.model.module
+                    if isinstance(
+                        self.model,
+                        (nn.DataParallel, nn.parallel.DistributedDataParallel),
+                    )
+                    else self.model
+                )
+
+                # Checkpoint saving & Early stopping logic
+                previous_best_val_loss = best_val_loss
+                validation_improved = val_loss < best_val_loss
+                if validation_improved:
+                    best_val_loss = val_loss
+                    patience_counter = 0
+                    state_dict = (
+                        self.model.module.state_dict()
+                        if isinstance(self.model, nn.DataParallel)
+                        else self.model.state_dict()
+                    )
+                    best_model_weights = state_dict
+                    previous_loss = (
+                        "None"
+                        if previous_best_val_loss == float("inf")
+                        else f"{previous_best_val_loss:.5f}"
+                    )
+                    self.log.info(
+                        "Epoch %d: val_loss improved from %s to %.5f, saving model to %s",
+                        epoch_idx + 1,
+                        previous_loss,
+                        val_loss,
+                        model_save_path,
+                    )
+                    if self.save_best_validation_only:
+                        # Save state_dict (tensors only)
+                        torch.save(state_dict, state_dict_save_path)
+                        # Save full model and config
+                        checkpoint = {
+                            "model": unwrapped_model,
+                            "model_state_dict": state_dict,
+                            "ctlearn_config": dict(self.config) if self.config else {},
+                        }
+                        torch.save(checkpoint, model_save_path)
+                        self.log.info(
+                            "Epoch %d: finished saving model to %s",
+                            epoch_idx + 1,
+                            model_save_path,
+                        )
+                else:
+                    patience_counter += 1
+                    self.log.info(
+                        "Epoch %d: val_loss did not improve from %.5f",
+                        epoch_idx + 1,
+                        best_val_loss,
+                    )
+
+                if not self.save_best_validation_only:
+                    state_dict = (
+                        self.model.module.state_dict()
+                        if isinstance(self.model, nn.DataParallel)
+                        else self.model.state_dict()
+                    )
                     # Save state_dict (tensors only)
                     torch.save(state_dict, state_dict_save_path)
                     # Save full model and config
@@ -407,59 +467,56 @@ class TrainCTLearnPyTorchModel(TrainCTLearnModel):
                         epoch_idx + 1,
                         model_save_path,
                     )
-            else:
-                patience_counter += 1
-                self.log.info(
-                    "Epoch %d: val_loss did not improve from %.5f",
-                    epoch_idx + 1,
-                    best_val_loss,
-                )
 
-            if not self.save_best_validation_only:
-                state_dict = (
-                    self.model.module.state_dict()
-                    if isinstance(self.model, nn.DataParallel)
-                    else self.model.state_dict()
-                )
-                # Save state_dict (tensors only)
-                torch.save(state_dict, state_dict_save_path)
-                # Save full model and config
-                checkpoint = {
-                    "model": unwrapped_model,
-                    "model_state_dict": state_dict,
-                    "ctlearn_config": dict(self.config) if self.config else {},
-                }
-                torch.save(checkpoint, model_save_path)
-                self.log.info(
-                    "Epoch %d: finished saving model to %s",
-                    epoch_idx + 1,
-                    model_save_path,
-                )
+                if self.scheduler is not None:
+                    self.scheduler.step(val_loss)
+                    final_lr = float(self.opt.param_groups[0]["lr"])
 
-            if self.scheduler is not None:
-                self.scheduler.step(val_loss)
-
-            if self.early_stopping is not None:
-                if patience_counter >= self.early_stopping["patience"]:
-                    self.log.info("Early stopping triggered at epoch %d.", epoch_idx)
-                    if (
-                        self.early_stopping["restore_best_weights"]
-                        and best_model_weights is not None
-                    ):
-                        unwrapped_model = (
-                            self.model.module
-                            if isinstance(self.model, nn.DataParallel)
-                            else self.model
+                if self.early_stopping is not None:
+                    if patience_counter >= self.early_stopping["patience"]:
+                        self.log.info(
+                            "Early stopping triggered at epoch %d.", epoch_idx
                         )
-                        unwrapped_model.load_state_dict(best_model_weights)
-                    break
+                        if (
+                            self.early_stopping["restore_best_weights"]
+                            and best_model_weights is not None
+                        ):
+                            unwrapped_model = (
+                                self.model.module
+                                if isinstance(self.model, nn.DataParallel)
+                                else self.model
+                            )
+                            unwrapped_model.load_state_dict(best_model_weights)
+                        break
 
+        elapsed = time.perf_counter() - train_start
         # Close the TensorBoard writers
         self.train_writer.close()
         self.val_writer.close()
         self.log.info("Training and evaluating finished successfully!")
 
-    def _train_epoch(self):
+        summary_rows = [
+            ("Backend", "PyTorch"),
+            ("Model", self.model_type),
+            ("Tasks", ", ".join(self.reco_tasks)),
+            ("Epochs", f"{epochs_completed}/{self.n_epochs}"),
+        ]
+        if final_train_loss is not None:
+            summary_rows.append(("Final loss", f"{final_train_loss:.4f}"))
+        if final_val_loss is not None:
+            summary_rows.append(("Final val_loss", f"{final_val_loss:.4f}"))
+        if best_val_loss != float("inf"):
+            summary_rows.append(("Best val_loss", f"{best_val_loss:.4f}"))
+        summary_rows.extend(
+            [
+                ("Final lr", f"{final_lr:.2e}"),
+                ("Duration", f"{elapsed:.2f}s"),
+                ("Model path", str(self.model_path)),
+            ]
+        )
+        print_summary_panel("Training Summary (PyTorch)", summary_rows)
+
+    def _train_epoch(self, progress=None, current_lr=None):
         """
         Execute a single training epoch.
 
@@ -471,6 +528,10 @@ class TrainCTLearnPyTorchModel(TrainCTLearnModel):
         tuple
             The average training loss and a dictionary of computed training metrics for the epoch.
         """
+        if progress is None:
+            progress = getattr(self, "_active_training_progress", None)
+        if current_lr is None:
+            current_lr = getattr(self, "_active_current_lr", None)
         self.model.train()
         for m in self.train_metrics.values():
             m.reset()
@@ -498,6 +559,8 @@ class TrainCTLearnPyTorchModel(TrainCTLearnModel):
             total_loss += loss.item() * batch_size
             total_samples += batch_size
             self._update_metrics(self.train_metrics, outputs, batch_y)
+            if progress is not None:
+                progress.update_batch(advance=1, loss=loss.item(), lr=current_lr)
 
         avg_loss = total_loss / total_samples
         metric_results = {k: m.compute().item() for k, m in self.train_metrics.items()}
@@ -762,8 +825,7 @@ def main():
     This function instantiates the Tool class and invokes its `run()` method,
     which sequentially executes the `setup()`, `start()`, and `finish()` methods.
     """
-    tool = TrainCTLearnPyTorchModel()
-    tool.run()
+    run_cli(TrainCTLearnPyTorchModel)
 
 
 if __name__ == "__main__":

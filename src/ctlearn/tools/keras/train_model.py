@@ -2,23 +2,34 @@
 Tool to train a Keras-based ``CTLearnModel``on R1/DL1a data using the ``DLDataReader`` and ``DLDataLoader``.
 """
 
-__all__ = ["LoggingModelCheckpoint", "TrainCTLearnKerasModel"]
+__all__ = ["LoggingModelCheckpoint", "RichProgressCallback", "TrainCTLearnKerasModel"]
 
 import atexit
 import os
 import time
 
-import keras
-import tensorflow as tf
-from ctapipe.core.tool import ToolConfigurationError
-from ctapipe.core.traits import Path, classes_with_traits
-from dl1_data_handler.io.reader.base import DLDataReader
+from ctlearn.cli import (
+    TrainingProgress,
+    is_debug_mode,
+    print_summary_panel,
+    run_cli,
+    suppress_framework_noise,
+)
 
-import ctlearn.core.keras.model  # noqa: F401  # Register model subclasses.
-from ctlearn.core.model import CTLearnModel
-from ctlearn.io.keras.sequence import KerasSequence
-from ctlearn.tools.train_model import TrainCTLearnModel
-from ctlearn.tools.utils import model_conv_backend, validate_conv_backend
+# Silence TF/Abseil C++ startup chatter before importing TensorFlow or Keras.
+suppress_framework_noise(debug=is_debug_mode(None))
+
+import keras  # noqa: E402
+import tensorflow as tf  # noqa: E402
+from ctapipe.core.tool import ToolConfigurationError  # noqa: E402
+from ctapipe.core.traits import Path, classes_with_traits  # noqa: E402
+from dl1_data_handler.io.reader.base import DLDataReader  # noqa: E402
+
+import ctlearn.core.keras.model  # noqa: E402, F401  # Register model subclasses.
+from ctlearn.core.model import CTLearnModel  # noqa: E402
+from ctlearn.io.keras.sequence import KerasSequence  # noqa: E402
+from ctlearn.tools.train_model import TrainCTLearnModel  # noqa: E402
+from ctlearn.tools.utils import model_conv_backend, validate_conv_backend  # noqa: E402
 
 
 class LoggingModelCheckpoint(keras.callbacks.ModelCheckpoint):
@@ -76,6 +87,109 @@ class LoggingModelCheckpoint(keras.callbacks.ModelCheckpoint):
                 float(self.best),
             )
             super().on_epoch_end(epoch, logs)
+
+
+class RichProgressCallback(keras.callbacks.Callback):
+    """Render Keras epoch/batch progress with Rich and log per-epoch metrics."""
+
+    def __init__(
+        self,
+        *,
+        n_epochs: int,
+        steps_per_epoch: int | None = None,
+        logger=None,
+        initial_lr: float | None = None,
+    ):
+        super().__init__()
+        self.n_epochs = n_epochs
+        self.steps_per_epoch = steps_per_epoch
+        self.logger = logger
+        self.initial_lr = initial_lr
+        self._progress: TrainingProgress | None = None
+        self._epoch_start = 0.0
+        self.train_start = 0.0
+        self.epochs_completed = 0
+        self.best_val_loss: float | None = None
+        self.final_logs: dict[str, float] = {}
+        self.final_lr: float | None = initial_lr
+
+    def _current_lr(self, logs=None) -> float | None:
+        if logs:
+            for key in ("learning_rate", "lr"):
+                if key in logs:
+                    return float(logs[key])
+        model = getattr(self, "model", None)
+        opt = getattr(model, "optimizer", None)
+        lr = getattr(opt, "learning_rate", None)
+        if lr is None:
+            return self.final_lr
+        try:
+            return float(keras.ops.convert_to_numpy(lr))
+        except (TypeError, ValueError, RuntimeError):
+            return self.final_lr
+
+    def on_train_begin(self, logs=None):
+        """Start the shared Rich training progress display."""
+        self.train_start = time.perf_counter()
+        self.epochs_completed = 0
+        self.best_val_loss = None
+        self.final_logs = {}
+        self.final_lr = self.initial_lr
+        self._progress = TrainingProgress(
+            self.n_epochs,
+            description="Training (Keras)",
+        ).start()
+
+    def on_epoch_begin(self, epoch, logs=None):
+        """Start the batch progress task for ``epoch``."""
+        self._epoch_start = time.perf_counter()
+        if self._progress is not None:
+            total_batches = self.params.get("steps") or self.steps_per_epoch
+            self._progress.start_epoch(epoch, total_batches=total_batches)
+
+    def on_train_batch_end(self, batch, logs=None):
+        """Advance batch progress with the latest training loss and LR."""
+        if self._progress is None:
+            return
+        loss = float(logs["loss"]) if logs and "loss" in logs else None
+        self._progress.update_batch(advance=1, loss=loss, lr=self._current_lr(logs))
+
+    def on_epoch_end(self, epoch, logs=None):
+        """Finish the epoch bar and log structured metrics to the tool logger."""
+        epoch_duration = time.perf_counter() - self._epoch_start
+        logs = logs or {}
+        loss = float(logs["loss"]) if "loss" in logs else None
+        val_loss = float(logs["val_loss"]) if "val_loss" in logs else None
+        lr = self._current_lr(logs)
+
+        self.epochs_completed = epoch + 1
+        self.final_logs = {k: float(v) for k, v in logs.items()}
+        self.final_lr = lr
+        if val_loss is not None and (
+            self.best_val_loss is None or val_loss < self.best_val_loss
+        ):
+            self.best_val_loss = val_loss
+
+        if self._progress is not None:
+            self._progress.finish_epoch(loss=loss, val_loss=val_loss, lr=lr)
+
+        if self.logger is not None:
+            metrics_summary = " - ".join(
+                f"{name}: {float(value):.4f}" for name, value in logs.items()
+            )
+            self.logger.info(
+                "Epoch %d/%d - %s - time: %.2fs",
+                epoch + 1,
+                self.n_epochs,
+                metrics_summary,
+                epoch_duration,
+            )
+
+    def on_train_end(self, logs=None):
+        """Stop the Rich progress display cleanly (idempotent)."""
+        if self._progress is not None:
+            self._progress.stop()
+            self._progress = None
 
 
 class TrainCTLearnKerasModel(TrainCTLearnModel):
@@ -195,9 +309,22 @@ class TrainCTLearnKerasModel(TrainCTLearnModel):
         )
 
         # Set up the callbacks
-        lamba_callback = keras.callbacks.LambdaCallback(
-            on_epoch_begin=self._on_epoch_begin,
-            on_epoch_end=self._on_epoch_end,
+        try:
+            steps_per_epoch = len(self.training_loader)
+        except TypeError:
+            steps_per_epoch = None
+        initial_lr = getattr(
+            self,
+            "learning_rate",
+            self.optimizer.get("base_learning_rate")
+            if isinstance(self.optimizer, dict)
+            else None,
+        )
+        self._rich_progress_callback = RichProgressCallback(
+            n_epochs=self.n_epochs,
+            steps_per_epoch=steps_per_epoch,
+            logger=self.log,
+            initial_lr=initial_lr,
         )
         # Model checkpoint callback
         monitor = "val_loss"
@@ -220,7 +347,7 @@ class TrainCTLearnKerasModel(TrainCTLearnModel):
             filename=f"{self.output_dir}/training_log.csv", append=True
         )
         self.callbacks = [
-            lamba_callback,
+            self._rich_progress_callback,
             model_checkpoint_callback,
             tensorboard_callback,
             csv_logger_callback,
@@ -243,27 +370,11 @@ class TrainCTLearnKerasModel(TrainCTLearnModel):
                 factor=self.lr_reducing["factor"],
                 patience=self.lr_reducing["patience"],
                 mode=monitor_mode,
-                verbose=1,
+                verbose=0,
                 min_delta=self.lr_reducing["min_delta"],
                 min_lr=self.lr_reducing["min_lr"],
             )
             self.callbacks.append(lr_reducing_callback)
-
-    def _on_epoch_begin(self, epoch, logs=None):
-        self._epoch_start_time = time.perf_counter()
-
-    def _on_epoch_end(self, epoch, logs=None):
-        epoch_duration = time.perf_counter() - self._epoch_start_time
-        metrics_summary = " - ".join(
-            f"{name}: {float(value):.4f}" for name, value in (logs or {}).items()
-        )
-        self.log.info(
-            "Epoch %d/%d - %s - time: %.2fs",
-            epoch + 1,
-            self.n_epochs,
-            metrics_summary,
-            epoch_duration,
-        )
 
     def start(self):
         """
@@ -317,15 +428,43 @@ class TrainCTLearnKerasModel(TrainCTLearnModel):
 
         # Train and evaluate the model
         self.log.info("Training and evaluating...")
-        self.model.fit(
-            self.training_loader,
-            validation_data=self.validation_loader,
-            epochs=self.n_epochs,
-            class_weight=self.dl1dh_reader.class_weight,
-            callbacks=self.callbacks,
-            verbose=0,
-        )
+        fit_start = time.perf_counter()
+        try:
+            self.model.fit(
+                self.training_loader,
+                validation_data=self.validation_loader,
+                epochs=self.n_epochs,
+                class_weight=self.dl1dh_reader.class_weight,
+                callbacks=self.callbacks,
+                verbose=0,
+            )
+        finally:
+            self._rich_progress_callback.on_train_end()
+        elapsed = time.perf_counter() - fit_start
         self.log.info("Training and evaluating finished successfully!")
+
+        cb = self._rich_progress_callback
+        summary_rows = [
+            ("Backend", "Keras"),
+            ("Model", self.model_type),
+            ("Tasks", ", ".join(self.reco_tasks)),
+            ("Epochs", f"{cb.epochs_completed}/{self.n_epochs}"),
+        ]
+        if "loss" in cb.final_logs:
+            summary_rows.append(("Final loss", f"{cb.final_logs['loss']:.4f}"))
+        if "val_loss" in cb.final_logs:
+            summary_rows.append(("Final val_loss", f"{cb.final_logs['val_loss']:.4f}"))
+        if cb.best_val_loss is not None:
+            summary_rows.append(("Best val_loss", f"{cb.best_val_loss:.4f}"))
+        if cb.final_lr is not None:
+            summary_rows.append(("Final lr", f"{cb.final_lr:.2e}"))
+        summary_rows.extend(
+            [
+                ("Duration", f"{elapsed:.2f}s"),
+                ("Model path", str(self.model_path)),
+            ]
+        )
+        print_summary_panel("Training Summary (Keras)", summary_rows)
 
     def _get_losses_and_mertics(self, tasks):
         """
@@ -390,9 +529,7 @@ def main():
     This function instantiates the Tool class and invokes its `run()` method,
     which sequentially executes the `setup()`, `start()`, and `finish()` methods.
     """
-    # Run the tool
-    tool = TrainCTLearnKerasModel()
-    tool.run()
+    run_cli(TrainCTLearnKerasModel)
 
 
 if __name__ == "__main__":

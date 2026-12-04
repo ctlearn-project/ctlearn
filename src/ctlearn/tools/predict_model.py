@@ -7,6 +7,8 @@ __all__ = [
 ]
 
 import atexit
+import os
+import time
 import uuid
 
 import numpy as np
@@ -74,6 +76,13 @@ from dl1_data_handler.io.reader.base import (
 
 from ctlearn import __version__ as ctlearn_version
 from ctlearn import get_repository_url
+from ctlearn.cli import (
+    cli_flags,
+    install_tool_cli,
+    prediction_progress,
+    print_summary_panel,
+    restore_tool_cli,
+)
 from ctlearn.tools.utils import (
     FrameworkType,
     model_conv_backend,
@@ -324,6 +333,12 @@ class PredictCTLearnModel(Tool):
         help="Output path to save the dl2 prediction results",
     ).tag(config=True)
 
+    show_banner = Bool(
+        default_value=True,
+        allow_none=False,
+        help="Display the CTLearn CLI banner at startup.",
+    ).tag(config=True)
+
     aliases = {
         ("i", "input_url"): "PredictCTLearnModel.input_url",
         ("t", "type_model"): "PredictCTLearnModel.load_type_model_from",
@@ -397,6 +412,7 @@ class PredictCTLearnModel(Tool):
             "Include true images",
             "Exclude true images",
         ),
+        **cli_flags("PredictCTLearnModel"),
     }
 
     classes = classes_with_traits(DLDataReader)
@@ -409,6 +425,8 @@ class PredictCTLearnModel(Tool):
         sets up the configuration dictionary, configures the output file, and prepares the DataReader
         to ensure everything is ready before the core processing begins.
         """
+        self._cli_state = install_tool_cli(self, show_banner=self.show_banner)
+        self._predict_start_time = time.perf_counter()
         self.activity_start_time = Time.now()
         self.log.info("ctlearn version %s", ctlearn_version)
         # Validate the prefixes trait dictionary
@@ -499,7 +517,31 @@ class PredictCTLearnModel(Tool):
         """
         # Overwrite CTAO reference metadata to the output file
         self._overwrite_meta()
+        active_tasks = [
+            task
+            for task, path in (
+                ("type", self.load_type_model_from),
+                ("energy", self.load_energy_model_from),
+                ("cameradirection", self.load_cameradirection_model_from),
+                ("skydirection", self.load_skydirection_model_from),
+            )
+            if path is not None
+        ]
+        framework = getattr(self, "framework_type", None)
+        summary_rows = [
+            ("Tool", self.name),
+            ("Framework", framework.value if framework is not None else "unknown"),
+            ("Tasks", ", ".join(active_tasks) if active_tasks else "none"),
+            ("Events", str(len(getattr(self, "indices", [])))),
+        ]
+        start_time = getattr(self, "_predict_start_time", None)
+        if start_time is not None:
+            elapsed = time.perf_counter() - start_time
+            summary_rows.append(("Duration", f"{elapsed:.2f}s"))
+        summary_rows.append(("Output", str(self.output_path)))
+        print_summary_panel("Prediction Summary", summary_rows)
         self.log.info("Tool is shutting down")
+        restore_tool_cli(getattr(self, "_cli_state", None))
 
     def _overwrite_meta(self):
         """Overwrite CTAO metadata in the output file."""
@@ -569,7 +611,7 @@ class PredictCTLearnModel(Tool):
             set(self.dl1dh_reader.tel_ids)
         )
         selected_subarray.to_hdf(self.output_path)
-        self.log.info("SubarrayDescription was stored in '%s'", self.output_path)
+        self.log.debug("SubarrayDescription was stored in '%s'", self.output_path)
         tel_trigger_table = read_table(
             self.output_path,
             self.tel_trigger_table_path,
@@ -804,80 +846,115 @@ class PredictCTLearnModel(Tool):
             else model.layers[-1].name
         )
         backbone_model, feature_vectors = None, None
-        if self.dl1_features:
-            # Get the backbone model which is the second layer of the model
-            backbone_model = model.get_layer(index=1)
-            # Create a new head model with the same layers as the original model.
-            # The output of the backbone model is the input of the head model.
-            backbone_output_shape = keras.Input(model.layers[2].input.shape[1:])
-            x = backbone_output_shape
-            for layer in model.layers[2:]:
-                x = layer(x)
-            head = keras.Model(inputs=backbone_output_shape, outputs=x)
-            # Apply the backbone model with the data loader to retrieve the feature vectors
-            try:
-                feature_vectors = backbone_model.predict(data_loader)
-            except ValueError as err:
-                if str(err).startswith("Input 0 of layer"):
-                    raise ToolConfigurationError(
-                        "Model input shape does not match the prediction data. "
-                        "This is usually caused by selecting the wrong telescope_id. "
-                        "Please ensure the telescope configuration matches the one used for training."
-                    ) from err
-                raise
-            # Apply the head model with the feature vectors to retrieve the prediction
-            predict_data = Table({prediction_colname: head.predict(feature_vectors)})
-            # Predict the last batch and stack the results to the prediction data
-            if data_loader_last_batch is not None:
-                feature_vectors_last_batch = backbone_model.predict(
-                    data_loader_last_batch
-                )
-                feature_vectors = np.concatenate(
-                    (feature_vectors, feature_vectors_last_batch)
-                )
-                predict_data = vstack(
-                    [
-                        predict_data,
-                        Table(
-                            {
-                                prediction_colname: head.predict(
-                                    feature_vectors_last_batch
-                                )
-                            }
-                        ),
-                    ]
-                )
-        else:
-            # Predict the data using the loaded model
-            try:
-                predict_data = model.predict(data_loader)
-            except ValueError as err:
-                if str(err).startswith("Input 0 of layer"):
-                    raise ToolConfigurationError(
-                        "Model input shape does not match the prediction data. "
-                        "This is usually caused by selecting the wrong telescope_id. "
-                        "Please ensure the telescope configuration matches the one used for training."
-                    ) from err
-                raise
-            # Create a astropy table with the prediction results
-            # The classification task has a softmax layer as the last layer
-            # which returns the probabilities for each class in an array, while
-            # the regression tasks have output neurons which returns the
-            # predicted value for the task in a dictionary.
-            if prediction_colname == "type":
-                predict_data = Table({prediction_colname: predict_data})
-            else:
-                predict_data = Table(predict_data)
-            # Predict the last batch and stack the results to the prediction data
-            if data_loader_last_batch is not None:
-                predict_data_last_batch = model.predict(data_loader_last_batch)
-                if prediction_colname == "type":
-                    predict_data_last_batch = Table(
-                        {prediction_colname: predict_data_last_batch}
+        effective_batch_size = self.batch_size * self.num_devices
+        main_batch_events = len(self.indices) - self.last_batch_size
+        model_label = os.path.basename(str(model_path))
+
+        class _PredictProgressCallback(keras.callbacks.Callback):
+            def __init__(self, progress, task_id, total_events, step_size):
+                super().__init__()
+                self._progress = progress
+                self._task_id = task_id
+                self._remaining = total_events
+                self._step_size = step_size
+
+            def on_predict_batch_end(self, batch, logs=None):
+                advance = min(self._step_size, self._remaining)
+                if advance > 0:
+                    self._remaining -= advance
+                    self._progress.update(self._task_id, advance=advance)
+
+        with prediction_progress(
+            description=f"Predicting ({model_label})",
+            total=len(self.indices),
+        ) as (progress, task_id):
+            progress_cb = _PredictProgressCallback(
+                progress, task_id, main_batch_events, effective_batch_size
+            )
+            if self.dl1_features:
+                # Get the backbone model which is the second layer of the model
+                backbone_model = model.get_layer(index=1)
+                # Create a new head model with the same layers as the original model.
+                # The output of the backbone model is the input of the head model.
+                backbone_output_shape = keras.Input(model.layers[2].input.shape[1:])
+                x = backbone_output_shape
+                for layer in model.layers[2:]:
+                    x = layer(x)
+                head = keras.Model(inputs=backbone_output_shape, outputs=x)
+                # Apply the backbone model with the data loader to retrieve the feature vectors
+                try:
+                    feature_vectors = backbone_model.predict(
+                        data_loader, verbose=0, callbacks=[progress_cb]
                     )
+                except ValueError as err:
+                    if str(err).startswith("Input 0 of layer"):
+                        raise ToolConfigurationError(
+                            "Model input shape does not match the prediction data. "
+                            "This is usually caused by selecting the wrong telescope_id. "
+                            "Please ensure the telescope configuration matches the one used for training."
+                        ) from err
+                    raise
+                # Apply the head model with the feature vectors to retrieve the prediction
+                predict_data = Table(
+                    {prediction_colname: head.predict(feature_vectors, verbose=0)}
+                )
+                # Predict the last batch and stack the results to the prediction data
+                if data_loader_last_batch is not None:
+                    feature_vectors_last_batch = backbone_model.predict(
+                        data_loader_last_batch, verbose=0
+                    )
+                    progress.update(task_id, advance=self.last_batch_size)
+                    feature_vectors = np.concatenate(
+                        (feature_vectors, feature_vectors_last_batch)
+                    )
+                    predict_data = vstack(
+                        [
+                            predict_data,
+                            Table(
+                                {
+                                    prediction_colname: head.predict(
+                                        feature_vectors_last_batch, verbose=0
+                                    )
+                                }
+                            ),
+                        ]
+                    )
+            else:
+                # Predict the data using the loaded model
+                try:
+                    predict_data = model.predict(
+                        data_loader, verbose=0, callbacks=[progress_cb]
+                    )
+                except ValueError as err:
+                    if str(err).startswith("Input 0 of layer"):
+                        raise ToolConfigurationError(
+                            "Model input shape does not match the prediction data. "
+                            "This is usually caused by selecting the wrong telescope_id. "
+                            "Please ensure the telescope configuration matches the one used for training."
+                        ) from err
+                    raise
+                # Create a astropy table with the prediction results
+                # The classification task has a softmax layer as the last layer
+                # which returns the probabilities for each class in an array, while
+                # the regression tasks have output neurons which returns the
+                # predicted value for the task in a dictionary.
+                if prediction_colname == "type":
+                    predict_data = Table({prediction_colname: predict_data})
                 else:
-                    predict_data_last_batch = Table(predict_data_last_batch)
-                predict_data = vstack([predict_data, predict_data_last_batch])
+                    predict_data = Table(predict_data)
+                # Predict the last batch and stack the results to the prediction data
+                if data_loader_last_batch is not None:
+                    predict_data_last_batch = model.predict(
+                        data_loader_last_batch, verbose=0
+                    )
+                    progress.update(task_id, advance=self.last_batch_size)
+                    if prediction_colname == "type":
+                        predict_data_last_batch = Table(
+                            {prediction_colname: predict_data_last_batch}
+                        )
+                    else:
+                        predict_data_last_batch = Table(predict_data_last_batch)
+                    predict_data = vstack([predict_data, predict_data_last_batch])
         return predict_data, feature_vectors
 
     def _predict_with_pytorch_model(self, model_path):
@@ -955,7 +1032,14 @@ class PredictCTLearnModel(Tool):
             pin_memory=torch.cuda.is_available(),
         )
         predictions_dict, feature_vectors_list = {}, []
-        with torch.no_grad():
+        model_label = os.path.basename(str(model_path))
+        with (
+            torch.no_grad(),
+            prediction_progress(
+                description=f"Predicting ({model_label})",
+                total=len(self.indices),
+            ) as (progress, task_id),
+        ):
             for batch in data_loader:  # Iterate over DataLoader without subscripting
                 inputs = batch[0].to(self.device)
                 predictions, features = model(inputs)
@@ -972,6 +1056,7 @@ class PredictCTLearnModel(Tool):
                         predictions_dict.setdefault(task_name, []).append(
                             output_tensor.cpu().numpy()
                         )
+                progress.update(task_id, advance=len(inputs))
         # Concatenate batched prediction arrays and format into Astropy Table
         predict_data = Table(
             {
@@ -1322,7 +1407,7 @@ class PredictCTLearnModel(Tool):
                     self.output_path,
                     f"{DL1_TEL_POINTING_GROUP}/tel_{tel_id:03d}",
                 )
-                self.log.info(
+                self.log.debug(
                     "DL1 telescope pointing table was stored in '%s' under '%s'",
                     self.output_path,
                     f"{DL1_TEL_POINTING_GROUP}/tel_{tel_id:03d}",
@@ -1356,7 +1441,7 @@ class PredictCTLearnModel(Tool):
                 self.output_path,
                 DL1_SUBARRAY_POINTING_GROUP,
             )
-            self.log.info(
+            self.log.debug(
                 "DL1 subarray pointing table was stored in '%s' under '%s'",
                 self.output_path,
                 DL1_SUBARRAY_POINTING_GROUP,
