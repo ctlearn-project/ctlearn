@@ -1,0 +1,1 @@
+Optimize GitHub Actions CI workflows with PR concurrency, selective PR matrix planning, pip caching, and parallel pytest execution, and replace eager session-wide test model pre-training with lazy lock-coordinated fixtures and lightweight CPU test configs.
