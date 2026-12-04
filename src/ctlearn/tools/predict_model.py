@@ -74,11 +74,14 @@ from dl1_data_handler.io.reader.base import (
 
 from ctlearn import __version__ as ctlearn_version
 from ctlearn import get_repository_url
+from ctlearn.core.utils import get_stereo_group_keys
+from ctlearn.inference.engines import load_inference_engine
 from ctlearn.tools.utils import (
     FrameworkType,
     model_conv_backend,
     setup_framework,
     validate_conv_backend,
+    validate_saved_reader_config,
     validate_trait_dict,
 )
 
@@ -460,6 +463,10 @@ class PredictCTLearnModel(Tool):
                 self.log.info(
                     "Using PyTorch GPU device(s). Count: %d", self.num_devices
                 )
+        elif self.framework_type == FrameworkType.ONNX:
+            self.log.info("Using ONNX Runtime inference backend.")
+        elif self.framework_type == FrameworkType.TENSORRT:
+            self.log.info("Using TensorRT inference backend.")
         # Set up the data reader
         self.log.info("Loading data reader:")
         self.log.info("For a large dataset, this may take a while...")
@@ -737,12 +744,14 @@ class PredictCTLearnModel(Tool):
 
         return unique(t, keys=list(keys), keep="first")
 
-    def _predict_with_model(self, model_path):
+    def _predict_with_model(self, model_path, task_name=None):
         """Select the framework to load and predict the data."""
         if self.framework_type == FrameworkType.KERAS:
             return self._predict_with_keras_model(model_path)
         elif self.framework_type == FrameworkType.PYTORCH:
             return self._predict_with_pytorch_model(model_path)
+        elif self.framework_type in (FrameworkType.ONNX, FrameworkType.TENSORRT):
+            return self._predict_with_inference_engine(model_path, task_name=task_name)
 
     def _predict_with_keras_model(self, model_path):
         """
@@ -987,6 +996,220 @@ class PredictCTLearnModel(Tool):
         )
         return predict_data, feature_vectors
 
+    def _predict_with_inference_engine(self, model_path, task_name=None):
+        """Load and predict with an ONNX Runtime or TensorRT inference engine."""
+        import pathlib
+
+        engine_cache = getattr(self, "_inference_result_cache", None)
+        if engine_cache is None:
+            engine_cache = {}
+            self._inference_result_cache = engine_cache
+
+        resolved = str(pathlib.Path(model_path).resolve())
+        if resolved in engine_cache:
+            predict_data, feature_vectors_by_task, type_is_logits = engine_cache[
+                resolved
+            ]
+            self._last_type_output_is_logits = type_is_logits
+            if feature_vectors_by_task is None:
+                return predict_data, None
+            if task_name and task_name in feature_vectors_by_task:
+                return predict_data, feature_vectors_by_task[task_name]
+            return predict_data, next(iter(feature_vectors_by_task.values()))
+
+        engine = load_inference_engine(model_path)
+        self._last_type_output_is_logits = engine.type_output_is_logits
+
+        saved_config = engine.metadata.get("ctlearn_config", {})
+        current_config = dict(self.config) if self.config else {}
+        validate_saved_reader_config(saved_config, current_config)
+
+        if self.dl1_features and not engine.include_features:
+            raise ToolConfigurationError(
+                f"Model '{model_path}' was exported without feature outputs; "
+                "re-export with --include-features to use --dl1-features."
+            )
+
+        skip_cpu_mapping = bool(
+            engine.embedded_mapper and hasattr(self.dl1dh_reader, "image_mappers")
+        )
+        if not skip_cpu_mapping and hasattr(self.dl1dh_reader, "image_mappers"):
+            validate_conv_backend(
+                self.dl1dh_reader.image_mappers, model_conv_backend(engine)
+            )
+        if (
+            skip_cpu_mapping
+            and self.dl1dh_reader.mode == "stereo"
+            and not self.stack_telescope_images
+        ):
+            raise ToolConfigurationError(
+                "Embedded-mapper stereo inference in PredictCTLearnModel requires "
+                "stack_telescope_images=True."
+            )
+        if (
+            skip_cpu_mapping
+            and self.dl1dh_reader.mode == "mono"
+            and engine.n_channels is not None
+        ):
+            reader_channels = getattr(self.dl1dh_reader, "channels", None)
+            if (
+                reader_channels is not None
+                and len(reader_channels) != engine.n_channels
+            ):
+                raise ToolConfigurationError(
+                    f"Model expects {engine.n_channels} input channels, "
+                    f"but DLDataReader has {len(reader_channels)}."
+                )
+        predictions_dict: dict[str, list[np.ndarray]] = {}
+        feature_vectors_dict: dict[str, list[np.ndarray]] = {}
+        batch_step = self.batch_size * self.num_devices
+
+        if skip_cpu_mapping:
+            self.log.info(
+                "Engine '%s' embeds ImageMapper; skipping CPU image mapping.",
+                model_path,
+            )
+            orig_map_fns = {
+                cam: mapper.map_image
+                for cam, mapper in self.dl1dh_reader.image_mappers.items()
+            }
+            orig_input_shape = (
+                dict(self.dl1dh_reader.input_shape)
+                if isinstance(self.dl1dh_reader.input_shape, dict)
+                else self.dl1dh_reader.input_shape
+            )
+            try:
+                for cam, mapper in self.dl1dh_reader.image_mappers.items():
+                    mapper.map_image = lambda raw: raw
+                    if (
+                        engine.n_pixels is not None
+                        and mapper.n_pixels != engine.n_pixels
+                    ):
+                        raise ToolConfigurationError(
+                            f"Model expects {engine.n_pixels} raw camera pixels, "
+                            f"but '{cam}' mapper has {mapper.n_pixels}."
+                        )
+                if self.dl1dh_reader.mode == "stereo" and isinstance(
+                    self.dl1dh_reader.input_shape, dict
+                ):
+                    for tel_type, shape_val in list(
+                        self.dl1dh_reader.input_shape.items()
+                    ):
+                        cam = self.dl1dh_reader._get_camera_type(tel_type)
+                        n_pix = self.dl1dh_reader.image_mappers[cam].n_pixels
+                        self.dl1dh_reader.input_shape[tel_type] = (
+                            shape_val[0],
+                            n_pix,
+                            shape_val[-1],
+                        )
+
+                for start in range(0, len(self.indices), batch_step):
+                    batch_indices = self.indices[start : start + batch_step]
+                    if self.dl1dh_reader.mode == "mono":
+                        batch = self.dl1dh_reader.generate_mono_batch(batch_indices)
+                        raw_arr = np.asarray(batch["features"].data, dtype=np.float32)
+                    else:
+                        batch = self.dl1dh_reader.generate_stereo_batch(batch_indices)
+                        batch_grouped = batch.group_by(
+                            get_stereo_group_keys(self.dl1dh_reader.process_type)
+                        )
+                        events = []
+                        for group_element in batch_grouped.groups:
+                            if self.sort_by_intensity:
+                                group_element.sort(["hillas_intensity"], reverse=True)
+                            plain = group_element["features"].data
+                            if self.stack_telescope_images:
+                                stacked = np.concatenate(
+                                    [plain[i] for i in range(plain.shape[0])],
+                                    axis=-1,
+                                )
+                                events.append(stacked)
+                            else:
+                                events.append(plain)
+                        raw_arr = np.asarray(events, dtype=np.float32)
+
+                    if raw_arr.ndim == 3 and engine.channels_first:
+                        raw_arr = raw_arr.transpose(0, 2, 1)
+                    fvs_dict, preds_dict = engine.predict_dict(
+                        np.ascontiguousarray(raw_arr, dtype=np.float32)
+                    )
+                    for t_name, p_arr in preds_dict.items():
+                        predictions_dict.setdefault(t_name, []).append(p_arr)
+                    if self.dl1_features and fvs_dict is not None:
+                        for t_name, f_arr in fvs_dict.items():
+                            feature_vectors_dict.setdefault(t_name, []).append(f_arr)
+            finally:
+                for cam, orig_fn in orig_map_fns.items():
+                    self.dl1dh_reader.image_mappers[cam].map_image = orig_fn
+                self.dl1dh_reader.input_shape = orig_input_shape
+        else:
+            from torch.utils.data import BatchSampler, DataLoader, SequentialSampler
+
+            from ctlearn.io.pytorch.dataset import PyTorchDataset
+
+            dataset = PyTorchDataset(
+                self.dl1dh_reader,
+                self.indices,
+                tasks=[],
+                sort_by_intensity=self.sort_by_intensity,
+                stack_telescope_images=self.stack_telescope_images,
+            )
+            data_loader = DataLoader(
+                dataset,
+                sampler=BatchSampler(
+                    SequentialSampler(dataset),
+                    batch_size=batch_step,
+                    drop_last=False,
+                ),
+                batch_size=None,
+            )
+            for batch in data_loader:
+                batch_tensor = batch[0]
+                arr = batch_tensor.detach().cpu().numpy()
+                if arr.ndim == 4 and not engine.channels_first:
+                    arr = arr.transpose(0, 2, 3, 1)
+                fvs_dict, preds_dict = engine.predict_dict(
+                    np.ascontiguousarray(arr, dtype=np.float32)
+                )
+                for t_name, p_arr in preds_dict.items():
+                    predictions_dict.setdefault(t_name, []).append(p_arr)
+                if self.dl1_features and fvs_dict is not None:
+                    for t_name, f_arr in fvs_dict.items():
+                        feature_vectors_dict.setdefault(t_name, []).append(f_arr)
+
+        if (
+            task_name
+            and task_name not in predictions_dict
+            and len(predictions_dict) == 1
+        ):
+            only_key = next(iter(predictions_dict))
+            predictions_dict[task_name] = predictions_dict.pop(only_key)
+
+        predict_data = Table(
+            {
+                t_name: np.concatenate(batches, axis=0)
+                for t_name, batches in predictions_dict.items()
+            }
+        )
+        feature_vectors_by_task = (
+            {
+                t_name: np.concatenate(batches, axis=0)
+                for t_name, batches in feature_vectors_dict.items()
+            }
+            if self.dl1_features and feature_vectors_dict
+            else None
+        )
+        engine_cache[resolved] = (
+            predict_data,
+            feature_vectors_by_task,
+            engine.type_output_is_logits,
+        )
+        if feature_vectors_by_task is None:
+            return predict_data, None
+        if task_name and task_name in feature_vectors_by_task:
+            return predict_data, feature_vectors_by_task[task_name]
+        return predict_data, next(iter(feature_vectors_by_task.values()))
+
     def _predict_particletype(self, example_identifiers):
         """
         Predict the classification of the primary particle type.
@@ -1008,13 +1231,16 @@ class PredictCTLearnModel(Tool):
         )
         # Predict the data using the loaded type_model
         predict_data, feature_vectors = self._predict_with_model(
-            self.load_type_model_from
+            self.load_type_model_from, task_name="type"
         )
         # Create prediction table and add the predicted classification score ('gammaness')
         particletype_table = example_identifiers.copy()
 
         preds = predict_data["type"]
-        if self.framework_type == FrameworkType.PYTORCH:
+        if self.framework_type == FrameworkType.PYTORCH or (
+            self.framework_type in (FrameworkType.ONNX, FrameworkType.TENSORRT)
+            and getattr(self, "_last_type_output_is_logits", True)
+        ):
             from scipy.special import softmax
 
             preds = softmax(preds, axis=1)
@@ -1043,7 +1269,7 @@ class PredictCTLearnModel(Tool):
         self.log.info("Predicting for the regression of the primary particle energy...")
         # Predict the data using the loaded energy_model
         predict_data, feature_vectors = self._predict_with_model(
-            self.load_energy_model_from
+            self.load_energy_model_from, task_name="energy"
         )
         # Convert the reconstructed energy from log10(TeV) to TeV
         reco_energy = u.Quantity(
@@ -1083,7 +1309,7 @@ class PredictCTLearnModel(Tool):
         )
         # Predict the data using the loaded direction_model
         predict_data, feature_vectors = self._predict_with_model(
-            self.load_cameradirection_model_from
+            self.load_cameradirection_model_from, task_name="cameradirection"
         )
         # For the direction task, the prediction is the camera coordinate offset in x and y
         # from the telescope pointing.
@@ -1121,7 +1347,7 @@ class PredictCTLearnModel(Tool):
         )
         # Predict the data using the loaded direction_model
         predict_data, feature_vectors = self._predict_with_model(
-            self.load_skydirection_model_from
+            self.load_skydirection_model_from, task_name="skydirection"
         )
         # For the direction task, the prediction is the spherical offset in fov_lon and fov_lat
         # from the telescope pointing.

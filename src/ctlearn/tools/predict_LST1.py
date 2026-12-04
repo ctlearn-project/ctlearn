@@ -5,6 +5,7 @@ Predict the gammaness, energy and arrival direction from lstchain DL1 data.
 __all__ = ["LST1PredictionTool"]
 
 import atexit
+import pathlib
 
 import numpy as np
 import tables
@@ -53,12 +54,14 @@ from dl1_data_handler.io.reader.base import TableQualityQuery
 from dl1_data_handler.io.reader.image import get_unmapped_image
 
 from ctlearn import __version__ as ctlearn_version
+from ctlearn.inference.engines import load_inference_engine
 from ctlearn.tools.utils import (
     FrameworkType,
     get_lst1_subarray_description,
     model_conv_backend,
     setup_framework,
     validate_conv_backend,
+    validate_saved_reader_config,
     validate_trait_dict,
 )
 
@@ -324,6 +327,11 @@ class LST1PredictionTool(Tool):
                 self.log.info(
                     "Using PyTorch GPU device(s). Count: %d", self.num_devices
                 )
+        elif self.framework_type == FrameworkType.ONNX:
+            self.log.info("Using ONNX Runtime inference backend.")
+        elif self.framework_type == FrameworkType.TENSORRT:
+            self.log.info("Using TensorRT inference backend.")
+        self._loaded_engine_cache = {}
         # Load the models from the specified paths
         input_shape_type, self.backbone_type, self.head_type = self._load_model(
             self.load_type_model_from
@@ -334,6 +342,22 @@ class LST1PredictionTool(Tool):
         input_shape_direction, self.backbone_direction, self.head_direction = (
             self._load_model(self.load_cameradirection_model_from)
         )
+        loaded_models = [
+            m
+            for m in (self.backbone_type, self.backbone_energy, self.backbone_direction)
+            if m is not None
+        ]
+        self._need_raw_input = any(
+            getattr(m, "embedded_mapper", False) for m in loaded_models
+        )
+        self._need_mapped_input = any(
+            not getattr(m, "embedded_mapper", False) for m in loaded_models
+        )
+        self.use_embedded_mapper = self._need_raw_input and not self._need_mapped_input
+        if self.use_embedded_mapper:
+            self.log.info(
+                "Loaded inference model(s) embed ImageMapper; skipping CPU image mapping."
+            )
         # Get the number of rows in the table
         with tables.open_file(self.input_url) as input_file:
             self.table_length = len(input_file.get_node(self.image_table_path))
@@ -351,39 +375,56 @@ class LST1PredictionTool(Tool):
         # is needed to create a rotated camera frame in order to transform the
         # predicted camera coordinate offsets back to the correct Alt/Az coordinates.
         self.pix_rotation = self.subarray.tel[self.tel_id].camera.geometry.pix_rotation
-        # Create the ImageMapper
-        self.image_mapper = ImageMapper.from_name(
-            name=self.image_mapper_type,
-            geometry=self.subarray.tel[self.tel_id].camera.geometry,
-            subarray=self.subarray,
-            parent=self,
-        )
-        # Check if the input shape of the model matches the image shape of the ImageMapper
-        for input_shape in [
-            input_shape_type,
-            input_shape_energy,
-            input_shape_direction,
-        ]:
-            if (
-                input_shape is not None
-                and input_shape[0] != self.image_mapper.image_shape
+        if self.use_embedded_mapper:
+            self.image_mapper = None
+        else:
+            # Create the ImageMapper
+            self.image_mapper = ImageMapper.from_name(
+                name=self.image_mapper_type,
+                geometry=self.subarray.tel[self.tel_id].camera.geometry,
+                subarray=self.subarray,
+                parent=self,
+            )
+            # Check if the input shape of mapped models matches the ImageMapper
+            for input_shape, loaded_model in (
+                (input_shape_type, self.backbone_type),
+                (input_shape_energy, self.backbone_energy),
+                (input_shape_direction, self.backbone_direction),
             ):
+                if (
+                    loaded_model is not None
+                    and not getattr(loaded_model, "embedded_mapper", False)
+                    and input_shape is not None
+                    and input_shape[0] != self.image_mapper.image_shape
+                ):
+                    raise ToolConfigurationError(
+                        f"The input shape of the model ('{input_shape[0]}') does not match "
+                        f"the image shape of the ImageMapper ('{self.image_mapper.image_shape}'). "
+                        f"Use e.g. '--BilinearMapper.interpolation_image_shape={input_shape[0]}' ."
+                    )
+            # Validate that the ImageMapper and each mapped model's conv backend agree
+            image_mappers = {self.image_mapper_type: self.image_mapper}
+            for loaded_model in loaded_models:
+                if not getattr(loaded_model, "embedded_mapper", False):
+                    validate_conv_backend(
+                        image_mappers, model_conv_backend(loaded_model)
+                    )
+
+        for loaded_model in loaded_models:
+            if getattr(loaded_model, "embedded_mapper", False):
+                n_pixels_model = getattr(loaded_model, "n_pixels", None)
+                cam_pixels = self.subarray.tel[self.tel_id].camera.geometry.n_pixels
+                if n_pixels_model is not None and n_pixels_model != cam_pixels:
+                    raise ToolConfigurationError(
+                        f"Model expects {n_pixels_model} raw camera pixels, "
+                        f"but LST-1 camera has {cam_pixels}."
+                    )
+            n_ch_model = getattr(loaded_model, "n_channels", None)
+            if n_ch_model is not None and n_ch_model != len(self.channels):
                 raise ToolConfigurationError(
-                    f"The input shape of the model ('{input_shape[0]}') does not match "
-                    f"the image shape of the ImageMapper ('{self.image_mapper.image_shape}'). "
-                    f"Use e.g. '--BilinearMapper.interpolation_image_shape={input_shape[0]}' ."
+                    f"Model expects {n_ch_model} input channels, "
+                    f"but configured channels={self.channels} has {len(self.channels)}."
                 )
-        # Validate that the ImageMapper and each loaded model's conv backend agree
-        image_mappers = {self.image_mapper_type: self.image_mapper}
-        for loaded_model in (
-            self.backbone_type if self.load_type_model_from is not None else None,
-            self.backbone_energy if self.load_energy_model_from is not None else None,
-            self.backbone_direction
-            if self.load_cameradirection_model_from is not None
-            else None,
-        ):
-            if loaded_model is not None:
-                validate_conv_backend(image_mappers, model_conv_backend(loaded_model))
 
         # Get offset and scaling of images
         self.transforms = {}
@@ -577,40 +618,74 @@ class LST1PredictionTool(Tool):
             if len(dl1_table) == 0:
                 self.log.debug("No events passed the quality selection.")
                 continue
-            data = []
+            raw_data = [] if self._need_raw_input else None
+            mapped_data = [] if self._need_mapped_input else None
             for event in dl1_table:
                 # Get the unmapped image
                 image = get_unmapped_image(event, self.channels, self.transforms)
-                data.append(self.image_mapper.map_image(image))
-            input_data = np.array(data)
+                if raw_data is not None:
+                    raw_data.append(image)
+                if mapped_data is not None:
+                    mapped_data.append(self.image_mapper.map_image(image))
+            raw_input_data = (
+                np.asarray(raw_data, dtype=np.float32) if raw_data is not None else None
+            )
+            mapped_input_data = (
+                np.asarray(mapped_data, dtype=np.float32)
+                if mapped_data is not None
+                else None
+            )
+
+            chunk_engine_cache = {}
 
             event_id.extend(dl1_table["event_id"].data)
             tel_azimuth.extend(dl1_table["tel_az"].data)
             tel_altitude.extend(dl1_table["tel_alt"].data)
             trigger_time.extend(dl1_table["time"].mjd)
             if self.load_type_model_from is not None:
-                fvs, preds = self._predict_batch(
-                    self.backbone_type, self.head_type, input_data
+                fvs, preds = self._run_chunk_task(
+                    self.backbone_type,
+                    self.head_type,
+                    "type",
+                    raw_input_data,
+                    mapped_input_data,
+                    chunk_engine_cache,
                 )
-                if self.framework_type == FrameworkType.PYTORCH:
+                if self.framework_type == FrameworkType.PYTORCH or (
+                    self.framework_type in (FrameworkType.ONNX, FrameworkType.TENSORRT)
+                    and getattr(self.backbone_type, "type_output_is_logits", True)
+                ):
                     from scipy.special import softmax
 
                     preds = softmax(preds, axis=1)
-                classification_fvs.extend(fvs)
+                if self.dl1_features:
+                    classification_fvs.extend(fvs)
                 prediction.extend(preds[:, 1])
 
             if self.load_energy_model_from is not None:
-                fvs, preds = self._predict_batch(
-                    self.backbone_energy, self.head_energy, input_data
+                fvs, preds = self._run_chunk_task(
+                    self.backbone_energy,
+                    self.head_energy,
+                    "energy",
+                    raw_input_data,
+                    mapped_input_data,
+                    chunk_engine_cache,
                 )
-                energy_fvs.extend(fvs)
+                if self.dl1_features:
+                    energy_fvs.extend(fvs)
                 energy.extend(preds[:, 0])
 
             if self.load_cameradirection_model_from is not None:
-                fvs, preds = self._predict_batch(
-                    self.backbone_direction, self.head_direction, input_data
+                fvs, preds = self._run_chunk_task(
+                    self.backbone_direction,
+                    self.head_direction,
+                    "cameradirection",
+                    raw_input_data,
+                    mapped_input_data,
+                    chunk_engine_cache,
                 )
-                direction_fvs.extend(fvs)
+                if self.dl1_features:
+                    direction_fvs.extend(fvs)
                 cam_coord_offset_x.extend(preds[:, 0])
                 cam_coord_offset_y.extend(preds[:, 1])
 
@@ -981,7 +1056,59 @@ class LST1PredictionTool(Tool):
         """
         self.log.info("Tool is shutting down")
 
-    def _predict_batch(self, backbone, head, input_data):
+    @staticmethod
+    def _prepare_engine_input(engine, input_data):
+        """Format raw ``(B, P, C)`` or mapped ``(B, H, W, C)`` batch for an engine."""
+        arr = np.asarray(input_data, dtype=np.float32)
+        if engine.embedded_mapper:
+            if arr.ndim == 3 and engine.channels_first:
+                arr = arr.transpose(0, 2, 1)
+        elif arr.ndim == 4 and engine.channels_first:
+            arr = arr.transpose(0, 3, 1, 2)
+        return np.ascontiguousarray(arr, dtype=np.float32)
+
+    def _run_chunk_task(
+        self,
+        backbone,
+        head,
+        task_name,
+        raw_input_data,
+        mapped_input_data,
+        chunk_engine_cache,
+    ):
+        """Run a chunk prediction task, caching shared multi-task engine calls."""
+        batch_in = (
+            raw_input_data
+            if getattr(backbone, "embedded_mapper", False)
+            else mapped_input_data
+        )
+        if self.framework_type in (FrameworkType.ONNX, FrameworkType.TENSORRT):
+            eng_id = id(backbone)
+            if eng_id not in chunk_engine_cache:
+                arr = self._prepare_engine_input(backbone, batch_in)
+                chunk_engine_cache[eng_id] = backbone.predict_dict(arr)
+            fvs_dict, preds_dict = chunk_engine_cache[eng_id]
+            if task_name in preds_dict:
+                preds_arr = preds_dict[task_name]
+            elif len(preds_dict) == 1:
+                preds_arr = next(iter(preds_dict.values()))
+            else:
+                raise KeyError(
+                    f"Task '{task_name}' not found in model outputs "
+                    f"{list(preds_dict.keys())}."
+                )
+            if fvs_dict is not None:
+                fvs_arr = (
+                    fvs_dict[task_name]
+                    if task_name in fvs_dict
+                    else next(iter(fvs_dict.values()))
+                )
+            else:
+                fvs_arr = np.empty((len(preds_arr), 0), dtype=np.float32)
+            return fvs_arr, preds_arr
+        return self._predict_batch(backbone, head, batch_in)
+
+    def _predict_batch(self, backbone, head, input_data, task=None):
         """
         Run batch inference through a backbone and head model using Keras or PyTorch.
 
@@ -1036,6 +1163,12 @@ class LST1PredictionTool(Tool):
                 fvs = backbone(tensor_data)
                 preds = head(fvs)
                 return fvs.cpu().numpy(), _to_numpy(preds)
+        if self.framework_type in (FrameworkType.ONNX, FrameworkType.TENSORRT):
+            arr = self._prepare_engine_input(backbone, input_data)
+            fvs, preds = backbone.predict(arr, task=task)
+            if fvs is None:
+                fvs = np.empty((len(arr), 0), dtype=np.float32)
+            return fvs, preds
 
     def _load_model(self, path):
         """
@@ -1129,6 +1262,31 @@ class LST1PredictionTool(Tool):
                 head = nn.DataParallel(head)
 
             return None, backbone, head
+
+        if self.framework_type in (FrameworkType.ONNX, FrameworkType.TENSORRT):
+            resolved = str(pathlib.Path(path).resolve())
+            if resolved in self._loaded_engine_cache:
+                engine = self._loaded_engine_cache[resolved]
+            else:
+                engine = load_inference_engine(path)
+                self._loaded_engine_cache[resolved] = engine
+
+            saved_config = engine.metadata.get("ctlearn_config", {})
+            current_config = dict(self.config) if self.config else {}
+            validate_saved_reader_config(saved_config, current_config)
+
+            if self.dl1_features and not engine.include_features:
+                raise ToolConfigurationError(
+                    f"Model '{path}' was exported without feature outputs; "
+                    "re-export with --include-features to use --dl1-features."
+                )
+
+            input_shape = None
+            if engine.image_shape is not None:
+                n_ch = engine.n_channels or len(self.channels)
+                input_shape = (engine.image_shape[0], engine.image_shape[1], n_ch)
+
+            return input_shape, engine, None
 
     def _create_nan_table(self, nonexample_identifiers, columns, shapes):
         """
