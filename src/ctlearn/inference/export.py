@@ -400,7 +400,11 @@ def _load_pytorch_checkpoint(
         ctlearn_config = dict(model_or_path.get("ctlearn_config") or {})
         module = model_or_path["model"]
     else:
-        ckpt = torch.load(str(model_or_path), map_location="cpu", weights_only=False)
+        ckpt = (
+            torch.load(  # NOSONAR: CTLearn checkpoints serialize full nn.Module objects
+                str(model_or_path), map_location="cpu", weights_only=False
+            )
+        )
         if isinstance(ckpt, dict):
             if "model" not in ckpt:
                 raise TypeError(

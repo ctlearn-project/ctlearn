@@ -88,6 +88,8 @@ tensorrt = [
 
 tests = [
     "ctlearn",
+    "onnx>=1.16; python_version < '3.14'",
+    "onnxruntime>=1.18; python_version < '3.14'",
     "pytest >=9.0",
     "pytest-cov",
     "pytest-xdist",
