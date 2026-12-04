@@ -98,7 +98,7 @@ class StereoPredictCTLearnModel(PredictCTLearnModel):
         example_identifiers = self.dl1dh_reader.unique_example_identifiers.copy()
         example_identifiers.keep_columns(SUBARRAY_EVENT_KEYS)
         all_identifiers = read_table(
-            self.output_path,
+            self._output_target,
             self.tel_trigger_table_path,
         )
         all_identifiers.keep_columns(SUBARRAY_EVENT_KEYS + ["time"])
@@ -131,11 +131,27 @@ class StereoPredictCTLearnModel(PredictCTLearnModel):
             pointing_info = super()._store_pointing(all_identifiers)
 
         self.log.info("Starting the prediction...")
+        active_models = {
+            task: path
+            for task, path in (
+                ("type", self.load_type_model_from),
+                ("energy", self.load_energy_model_from),
+                ("skydirection", self.load_skydirection_model_from),
+            )
+            if path is not None
+        }
+        predictions_by_task = super()._predict_models_single_pass(active_models)
+
         particletype_feature_vectors = None
         if self.load_type_model_from is not None:
-            # Predict the classification of the primary particle
+            # Format the classification of the primary particle
+            self.log.info(
+                "Predicting for the classification of the primary particle type..."
+            )
             particletype_table, particletype_feature_vectors = (
-                super()._predict_particletype(example_identifiers)
+                super()._format_particletype_prediction(
+                    example_identifiers, *predictions_by_task["type"]
+                )
             )
             if self.dl2_subarray:
                 particletype_table.rename_column(
@@ -183,7 +199,7 @@ class StereoPredictCTLearnModel(PredictCTLearnModel):
                 # Save the prediction to the output file
                 write_table(
                     particletype_table,
-                    self.output_path,
+                    self._output_target,
                     f"{DL2_SUBARRAY_PARTICLETYPE_GROUP}/{self.prefixes['type']}",
                 )
                 self.log.info(
@@ -194,7 +210,7 @@ class StereoPredictCTLearnModel(PredictCTLearnModel):
             # Store the telescope event statistics table
             write_table(
                 self.dl1dh_reader.quality_query.to_table(functions=True),
-                self.output_path,
+                self._output_target,
                 f"{DL2_EVENT_STATISTICS_GROUP}/{self.prefixes['type']}",
                 append=True,
             )
@@ -205,9 +221,12 @@ class StereoPredictCTLearnModel(PredictCTLearnModel):
             )
         energy_feature_vectors = None
         if self.load_energy_model_from is not None:
-            # Predict the energy of the primary particle
-            energy_table, energy_feature_vectors = super()._predict_energy(
-                example_identifiers
+            # Format the energy prediction of the primary particle
+            self.log.info(
+                "Predicting for the regression of the primary particle energy..."
+            )
+            energy_table, energy_feature_vectors = super()._format_energy_prediction(
+                example_identifiers, *predictions_by_task["energy"]
             )
             if self.dl2_subarray:
                 energy_table.rename_column(
@@ -253,7 +272,7 @@ class StereoPredictCTLearnModel(PredictCTLearnModel):
                 # Save the prediction to the output file
                 write_table(
                     energy_table,
-                    self.output_path,
+                    self._output_target,
                     f"{DL2_SUBARRAY_ENERGY_GROUP}/{self.prefixes['energy']}",
                 )
                 self.log.info(
@@ -264,7 +283,7 @@ class StereoPredictCTLearnModel(PredictCTLearnModel):
             # Store the telescope event statistics table
             write_table(
                 self.dl1dh_reader.quality_query.to_table(functions=True),
-                self.output_path,
+                self._output_target,
                 f"{DL2_EVENT_STATISTICS_GROUP}/{self.prefixes['energy']}",
                 append=True,
             )
@@ -281,9 +300,14 @@ class StereoPredictCTLearnModel(PredictCTLearnModel):
                 right=pointing_info,
                 keys=SUBARRAY_EVENT_KEYS,
             )
-            # Predict the arrival direction of the primary particle
-            direction_table, direction_feature_vectors = super()._predict_skydirection(
-                example_identifiers
+            # Format the arrival direction prediction of the primary particle
+            self.log.info(
+                "Predicting for the reconstruction of the primary particle arrival direction based on spherical coordinate offsets..."
+            )
+            direction_table, direction_feature_vectors = (
+                super()._format_skydirection_prediction(
+                    example_identifiers, *predictions_by_task["skydirection"]
+                )
             )
             if self.dl2_subarray:
                 direction_table.rename_column(
@@ -334,7 +358,7 @@ class StereoPredictCTLearnModel(PredictCTLearnModel):
                 # Save the prediction to the output file
                 write_table(
                     direction_table,
-                    self.output_path,
+                    self._output_target,
                     f"{DL2_SUBARRAY_GEOMETRY_GROUP}/{self.prefixes['skydirection']}",
                 )
                 self.log.info(
@@ -345,7 +369,7 @@ class StereoPredictCTLearnModel(PredictCTLearnModel):
             # Store the telescope event statistics table
             write_table(
                 self.dl1dh_reader.quality_query.to_table(functions=True),
-                self.output_path,
+                self._output_target,
                 f"{DL2_EVENT_STATISTICS_GROUP}/{self.prefixes['skydirection']}",
                 append=True,
             )
@@ -368,27 +392,22 @@ class StereoPredictCTLearnModel(PredictCTLearnModel):
             # for each telescope in the output file. The feature vectors are stored
             # in the DL1_TEL_GROUP/features/{self.prefixes['all']}/tel_{tel_id:03d} table.
             # Rename the columns for the stereo mode
-            feature_vector_table.rename_column(
-                f"{self.prefixes['all']}_tel_particletype_feature_vectors",
-                f"{self.prefixes['all']}_particletype_feature_vectors",
-            )
-            feature_vector_table.rename_column(
-                f"{self.prefixes['all']}_tel_energy_feature_vectors",
-                f"{self.prefixes['all']}_energy_feature_vectors",
-            )
-            feature_vector_table.rename_column(
-                f"{self.prefixes['all']}_tel_geometry_feature_vectors",
-                f"{self.prefixes['all']}_geometry_feature_vectors",
-            )
-            feature_vector_table.rename_column(
-                f"{self.prefixes['all']}_tel_is_valid",
-                f"{self.prefixes['all']}_is_valid",
-            )
+            for src_suffix, dst_suffix in (
+                ("tel_particletype_feature_vectors", "particletype_feature_vectors"),
+                ("tel_energy_feature_vectors", "energy_feature_vectors"),
+                ("tel_geometry_feature_vectors", "geometry_feature_vectors"),
+                ("tel_is_valid", "is_valid"),
+            ):
+                src_col = f"{self.prefixes['all']}_{src_suffix}"
+                if src_col in feature_vector_table.colnames:
+                    feature_vector_table.rename_column(
+                        src_col, f"{self.prefixes['all']}_{dst_suffix}"
+                    )
             feature_vector_table.sort(SUBARRAY_EVENT_KEYS)
             # Save the prediction to the output file
             write_table(
                 feature_vector_table,
-                self.output_path,
+                self._output_target,
                 f"{DL1_SUBARRAY_GROUP}/features/{self.prefixes['all']}",
             )
             self.log.info(
@@ -408,7 +427,7 @@ class StereoPredictCTLearnModel(PredictCTLearnModel):
         """
         # Read the subarray pointing table
         pointing_info = read_table(
-            self.input_url,
+            self._effective_input_url,
             SIMULATION_RUN_TABLE,
         )
         # Assuming min_az = max_az and min_alt = max_alt
@@ -436,7 +455,7 @@ class StereoPredictCTLearnModel(PredictCTLearnModel):
         # Save the pointing table to the output file
         write_table(
             pointing_table,
-            self.output_path,
+            self._output_target,
             DL1_SUBARRAY_POINTING_GROUP,
         )
         self.log.info(
