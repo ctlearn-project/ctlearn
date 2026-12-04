@@ -156,7 +156,10 @@ def get_available_memory_bytes() -> int | None:
     return max(0, min(estimates))
 
 
-def get_shm_free_bytes(shm_dir: str | Path = "/dev/shm") -> int | None:
+def get_shm_free_bytes(
+    shm_dir: str
+    | Path = "/dev/shm",  # NOSONAR: read-only disk_usage probe on Linux tmpfs
+) -> int | None:
     """Return free bytes in ``shm_dir`` if it exists and is writable."""
     path = Path(shm_dir)
     try:
@@ -352,7 +355,8 @@ class RamStagingDir:
 
     def __init__(
         self,
-        shm_dir: str | Path = "/dev/shm",
+        shm_dir: str
+        | Path = "/dev/shm",  # NOSONAR: mkdtemp creates exclusive 0o700 subdir
         prefix: str = "ctlearn_ram_",
     ) -> None:
         self.root = Path(tempfile.mkdtemp(prefix=prefix, dir=os.fspath(shm_dir)))
