@@ -2,9 +2,10 @@
 Base tool to train a ``CTLearnModel``on R1/DL1a data using the ``DLDataReader`` and ``DLDataLoader``.
 """
 
-__all__ = ["TrainCTLearnModel"]
+__all__ = ["TrainCTLearnModel", "compute_cosine_warmup_lr"]
 
 import json
+import math
 import shutil
 from abc import abstractmethod
 
@@ -29,6 +30,59 @@ from dl1_data_handler.io.reader.base import DLDataReader
 from ctlearn import __version__ as ctlearn_version
 from ctlearn.core.model import CTLearnModel
 from ctlearn.tools.utils import validate_trait_dict
+
+
+def compute_cosine_warmup_lr(
+    epoch,
+    base_lr,
+    total_epochs,
+    warmup_epochs=0,
+    min_lr=0.0,
+):
+    """
+    Compute learning rate at zero-indexed ``epoch`` for linear warmup + cosine decay.
+
+    Parameters
+    ----------
+    epoch : int
+        Zero-indexed epoch number.
+    base_lr : float
+        Peak / base learning rate reached after warmup.
+    total_epochs : int
+        Total planned training epochs (``>= 1``).
+    warmup_epochs : int, optional
+        Number of initial linear warmup epochs (default: ``0``).
+    min_lr : float, optional
+        Floor learning rate at warmup start and cosine decay end (default: ``0.0``).
+
+    Returns
+    -------
+    float
+        Target learning rate for ``epoch``.
+    """
+    total_epochs = int(total_epochs)
+    warmup_epochs = int(warmup_epochs)
+    base_lr = float(base_lr)
+    min_lr = float(min_lr)
+    if total_epochs < 1:
+        raise ValueError(f"total_epochs must be >= 1, got {total_epochs}.")
+    if warmup_epochs < 0:
+        raise ValueError(f"warmup_epochs must be >= 0, got {warmup_epochs}.")
+    if base_lr < 0.0:
+        raise ValueError(f"base_lr must be non-negative, got {base_lr}.")
+    if min_lr < 0.0 or min_lr > base_lr:
+        raise ValueError(
+            f"min_lr must satisfy 0 <= min_lr <= base_lr ({base_lr}), got {min_lr}."
+        )
+    if total_epochs == 1:
+        return base_lr
+
+    if warmup_epochs >= 1 and epoch < warmup_epochs:
+        return min_lr + (base_lr - min_lr) * (epoch + 1) / (warmup_epochs + 1)
+
+    decay_steps = max(total_epochs - warmup_epochs - 1, 1)
+    progress = min(max((epoch - warmup_epochs) / decay_steps, 0.0), 1.0)
+    return min_lr + 0.5 * (base_lr - min_lr) * (1.0 + math.cos(math.pi * progress))
 
 
 class TrainCTLearnModel(Tool):
@@ -190,6 +244,40 @@ class TrainCTLearnModel(Tool):
         ),
     ).tag(config=True)
 
+    events_per_epoch = Int(
+        default_value=None,
+        allow_none=True,
+        help=(
+            "Optional number of training events to sample per epoch without replacement "
+            "instead of sweeping the full training set every epoch."
+        ),
+    ).tag(config=True)
+
+    max_val_events = Int(
+        default_value=None,
+        allow_none=True,
+        help=(
+            "Optional cap on the number of validation events evaluated at the end of "
+            "each epoch."
+        ),
+    ).tag(config=True)
+
+    lr_scheduler = Dict(
+        default_value=None,
+        allow_none=True,
+        help=(
+            "Optional learning rate schedule overriding ReduceLROnPlateau. "
+            "Supports {'name': 'cosine', 'warmup_epochs': 1, 'min_lr': 1e-6} or "
+            "{'name': 'plateau'}."
+        ),
+    ).tag(config=True)
+
+    gradient_clip_norm = Float(
+        default_value=None,
+        allow_none=True,
+        help="Optional global gradient L2 norm clipping threshold (> 0).",
+    ).tag(config=True)
+
     csv_summary_path = Path(
         default_value=None,
         allow_none=True,
@@ -236,6 +324,8 @@ class TrainCTLearnModel(Tool):
         "reco": "TrainCTLearnModel.reco_tasks",
         "n-epochs": "TrainCTLearnModel.n_epochs",
         "batch-size": "TrainCTLearnModel.batch_size",
+        "events-per-epoch": "TrainCTLearnModel.events_per_epoch",
+        "max-val-events": "TrainCTLearnModel.max_val_events",
         "random-seed": "TrainCTLearnModel.random_seed",
         "save-best-val": "TrainCTLearnModel.save_best_validation_only",
         "csv-summary": "TrainCTLearnModel.csv_summary_path",
@@ -358,10 +448,46 @@ class TrainCTLearnModel(Tool):
         self.training_indices = self.indices[self.n_validation_examples :]
         self.validation_indices = self.indices[: self.n_validation_examples]
 
+        if self.events_per_epoch is not None:
+            if self.events_per_epoch < 1:
+                raise ToolConfigurationError(
+                    f"events_per_epoch must be >= 1, got {self.events_per_epoch}."
+                )
+            if self.events_per_epoch < self.batch_size:
+                raise ToolConfigurationError(
+                    f"events_per_epoch ({self.events_per_epoch}) must be >= "
+                    f"batch_size ({self.batch_size})."
+                )
+            if self.events_per_epoch > len(self.training_indices):
+                self.log.warning(
+                    "events_per_epoch (%d) exceeds available training events (%d); "
+                    "sampling all %d training events per epoch.",
+                    self.events_per_epoch,
+                    len(self.training_indices),
+                    len(self.training_indices),
+                )
+
+        if self.max_val_events is not None:
+            if self.max_val_events < 1:
+                raise ToolConfigurationError(
+                    f"max_val_events must be >= 1, got {self.max_val_events}."
+                )
+            self.validation_indices = self.validation_indices[: self.max_val_events]
+
         # Validate the optimizer parameters
         validate_trait_dict(self.optimizer, ["name", "base_learning_rate"])
         self.learning_rate = self.optimizer["base_learning_rate"]
         self.adam_epsilon = self.optimizer.get("adam_epsilon", 1e-8)
+        self.weight_decay = float(self.optimizer.get("weight_decay", 0.01))
+        if self.weight_decay < 0.0:
+            raise ToolConfigurationError(
+                f"optimizer['weight_decay'] must be >= 0, got {self.weight_decay}."
+            )
+
+        if self.gradient_clip_norm is not None and self.gradient_clip_norm <= 0.0:
+            raise ToolConfigurationError(
+                f"gradient_clip_norm must be > 0, got {self.gradient_clip_norm}."
+            )
 
         # Learning rate reducing callback
         if self.lr_reducing is not None:
@@ -369,6 +495,36 @@ class TrainCTLearnModel(Tool):
             validate_trait_dict(
                 self.lr_reducing, ["factor", "patience", "min_delta", "min_lr"]
             )
+
+        if self.lr_scheduler is not None:
+            validate_trait_dict(self.lr_scheduler, ["name"])
+            sched_name = str(self.lr_scheduler["name"]).lower()
+            if sched_name not in {"cosine", "plateau"}:
+                raise ToolConfigurationError(
+                    f"Unsupported lr_scheduler name '{self.lr_scheduler['name']}'. "
+                    "Supported values: 'cosine', 'plateau'."
+                )
+            unknown_sched_keys = set(self.lr_scheduler) - {
+                "name",
+                "warmup_epochs",
+                "min_lr",
+            }
+            if unknown_sched_keys:
+                raise ToolConfigurationError(
+                    f"Unknown lr_scheduler key(s): {sorted(unknown_sched_keys)}."
+                )
+            if sched_name == "cosine":
+                warmup_epochs = int(self.lr_scheduler.get("warmup_epochs", 0))
+                min_lr = float(self.lr_scheduler.get("min_lr", 0.0))
+                if warmup_epochs < 0:
+                    raise ToolConfigurationError(
+                        f"lr_scheduler['warmup_epochs'] must be >= 0, got {warmup_epochs}."
+                    )
+                if min_lr < 0.0 or min_lr > self.learning_rate:
+                    raise ToolConfigurationError(
+                        f"lr_scheduler['min_lr'] ({min_lr}) must satisfy "
+                        f"0 <= min_lr <= base_learning_rate ({self.learning_rate})."
+                    )
 
         # Validate the early stopping parameters
         if self.early_stopping is not None:

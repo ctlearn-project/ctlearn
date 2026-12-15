@@ -24,7 +24,7 @@ from torch.utils.tensorboard import SummaryWriter
 import ctlearn.core.pytorch.model  # noqa: F401  # Register model subclasses.
 from ctlearn.core.model import CTLearnModel
 from ctlearn.io.pytorch.dataset import PyTorchDataset
-from ctlearn.tools.train_model import TrainCTLearnModel
+from ctlearn.tools.train_model import TrainCTLearnModel, compute_cosine_warmup_lr
 from ctlearn.tools.utils import model_conv_backend, validate_conv_backend
 
 
@@ -177,11 +177,22 @@ class TrainCTLearnPyTorchModel(TrainCTLearnModel):
             sort_by_intensity=self.sort_by_intensity,
             stack_telescope_images=self.stack_telescope_images,
         )
+        if self.events_per_epoch is not None:
+            num_samples = min(self.events_per_epoch, len(self.training_dataset))
+            train_sampler = RandomSampler(
+                self.training_dataset,
+                replacement=False,
+                num_samples=num_samples,
+                generator=g,
+            )
+        else:
+            train_sampler = RandomSampler(self.training_dataset, generator=g)
+
         self.training_loader = DataLoader(
             dataset=self.training_dataset,
             # Shuffle the events; the generator controls the seed deterministically
             sampler=BatchSampler(
-                RandomSampler(self.training_dataset, generator=g),
+                train_sampler,
                 batch_size=global_batch_size,
                 drop_last=False,
             ),
@@ -284,6 +295,12 @@ class TrainCTLearnPyTorchModel(TrainCTLearnModel):
             "Adam": lambda params: torch.optim.Adam(
                 params, lr=self.learning_rate, eps=self.adam_epsilon
             ),
+            "AdamW": lambda params: torch.optim.AdamW(
+                params,
+                lr=self.learning_rate,
+                eps=self.adam_epsilon,
+                weight_decay=self.weight_decay,
+            ),
             "RMSProp": lambda params: torch.optim.RMSprop(
                 params, lr=self.learning_rate
             ),
@@ -293,7 +310,33 @@ class TrainCTLearnPyTorchModel(TrainCTLearnModel):
 
         # Setup Learning Rate Scheduler
         self.scheduler = None
-        if self.lr_reducing is not None:
+        sched_name = (
+            str(self.lr_scheduler["name"]).lower()
+            if self.lr_scheduler is not None
+            else None
+        )
+        if sched_name == "cosine":
+            warmup_epochs = int(self.lr_scheduler.get("warmup_epochs", 0))
+            min_lr = float(self.lr_scheduler.get("min_lr", 0.0))
+
+            def _lr_factor(epoch_idx):
+                if self.learning_rate == 0.0:
+                    return 1.0
+                return (
+                    compute_cosine_warmup_lr(
+                        epoch_idx,
+                        self.learning_rate,
+                        self.n_epochs,
+                        warmup_epochs=warmup_epochs,
+                        min_lr=min_lr,
+                    )
+                    / self.learning_rate
+                )
+
+            self.scheduler = torch.optim.lr_scheduler.LambdaLR(
+                self.opt, lr_lambda=_lr_factor
+            )
+        elif self.lr_reducing is not None:
             self.scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
                 self.opt,
                 mode="min",
@@ -379,7 +422,9 @@ class TrainCTLearnPyTorchModel(TrainCTLearnModel):
                     if isinstance(self.model, nn.DataParallel)
                     else self.model.state_dict()
                 )
-                best_model_weights = state_dict
+                best_model_weights = {
+                    k: v.detach().cpu().clone() for k, v in state_dict.items()
+                }
                 previous_loss = (
                     "None"
                     if previous_best_val_loss == float("inf")
@@ -437,7 +482,12 @@ class TrainCTLearnPyTorchModel(TrainCTLearnModel):
                 )
 
             if self.scheduler is not None:
-                self.scheduler.step(val_loss)
+                if isinstance(
+                    self.scheduler, torch.optim.lr_scheduler.ReduceLROnPlateau
+                ):
+                    self.scheduler.step(val_loss)
+                else:
+                    self.scheduler.step()
 
             if self.early_stopping is not None:
                 if patience_counter >= self.early_stopping["patience"]:
@@ -493,6 +543,10 @@ class TrainCTLearnPyTorchModel(TrainCTLearnModel):
 
             loss = self._compute_combined_loss(outputs, batch_y)
             loss.backward()
+            if self.gradient_clip_norm is not None:
+                torch.nn.utils.clip_grad_norm_(
+                    self.model.parameters(), self.gradient_clip_norm
+                )
             self.opt.step()
 
             total_loss += loss.item() * batch_size

@@ -51,6 +51,7 @@ class KerasSequence(Sequence):
         random_seed=None,
         sort_by_intensity=False,
         stack_telescope_images=False,
+        events_per_epoch=None,
         **kwargs,
     ):
         """
@@ -72,16 +73,28 @@ class KerasSequence(Sequence):
             Whether to sort telescope images by Hillas intensity in descending order (default: False).
         stack_telescope_images : bool, optional
             Whether to stack images across telescopes along the channel dimension in stereo mode (default: False).
+        events_per_epoch : int, optional
+            Optional number of events drawn per epoch after shuffling (default: None, uses all events).
         **kwargs : dict, optional
             Additional keyword arguments passed to the parent keras.utils.Sequence initializer.
         """
         super().__init__(**kwargs)
         "Initialization"
         self.DLDataReader = DLDataReader
-        self.indices = indices
+        self.indices = list(indices)
         self.tasks = tasks
         self.batch_size = batch_size
         self.random_seed = random_seed
+        if events_per_epoch is not None and int(events_per_epoch) < 1:
+            raise ValueError(f"events_per_epoch must be >= 1, got {events_per_epoch}.")
+        self.events_per_epoch = (
+            None if events_per_epoch is None else int(events_per_epoch)
+        )
+        self._rng = (
+            np.random.default_rng(self.random_seed)
+            if self.random_seed is not None
+            else None
+        )
         self.on_epoch_end()
         self.stack_telescope_images = stack_telescope_images
         self.sort_by_intensity = sort_by_intensity
@@ -115,19 +128,19 @@ class KerasSequence(Sequence):
         int
             Number of batches per epoch.
         """
-        return int(np.floor(len(self.indices) / self.batch_size))
+        active_events = (
+            len(self.indices)
+            if self.events_per_epoch is None
+            else min(self.events_per_epoch, len(self.indices))
+        )
+        return int(np.floor(active_events / self.batch_size))
 
     def on_epoch_end(self):
         """
-        Updates indices after each epoch. If a random seed is provided, the indices are shuffled.
-
-        This method is called at the end of each epoch to ensure that the data is shuffled
-        if the shuffle attribute is set to True. This helps in improving the training process
-        by providing the model with a different order of data in each epoch.
+        Updates indices after each epoch using an isolated generator when seeded.
         """
-        if self.random_seed is not None:
-            np.random.seed(self.random_seed)
-            np.random.shuffle(self.indices)
+        if self._rng is not None:
+            self._rng.shuffle(self.indices)
 
     def __getitem__(self, index):
         """
