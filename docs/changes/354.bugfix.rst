@@ -1,0 +1,1 @@
+Fixed the ``PIX_ROT`` camera geometry attribute in the bundled ``LST-1_SubarrayDescription.h5`` resource from ``100.893`` deg to ``40.893`` deg to match standard LST-1 Monte Carlo geometry.
