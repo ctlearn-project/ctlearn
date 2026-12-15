@@ -1,0 +1,1 @@
+Add opt-in C6 hexagonal camera rotation (with synchronized ``cam_coord_offset`` label rotation), timing jitter, and gain jitter data augmentation via ``CameraAugmentation`` and ``TrainCTLearnModel.augmentation``.

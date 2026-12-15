@@ -183,6 +183,7 @@ class TrainCTLearnKerasModel(TrainCTLearnModel):
             random_seed=self.random_seed,
             sort_by_intensity=self.sort_by_intensity,
             stack_telescope_images=self.stack_telescope_images,
+            augmentation=self.training_augmentation,
         )
         self.validation_loader = KerasSequence(
             DLDataReader=self.dl1dh_reader,

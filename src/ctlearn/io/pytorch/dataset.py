@@ -26,6 +26,7 @@ class PyTorchDataset(Dataset):
         tasks,
         sort_by_intensity=False,
         stack_telescope_images=False,
+        augmentation=None,
     ):
         """
         Initialize the PyTorchDataset.
@@ -42,6 +43,8 @@ class PyTorchDataset(Dataset):
             Whether to sort telescope images by Hillas intensity in descending order (default: False).
         stack_telescope_images : bool, optional
             Whether to stack telescope images along the channel dimension in stereo mode (default: False).
+        augmentation : CameraAugmentation, optional
+            Optional training-time augmentation pipeline (mono mode only).
         """
         super().__init__()
         self.DLDataReader = DLDataReader
@@ -49,6 +52,16 @@ class PyTorchDataset(Dataset):
         self.tasks = tasks
         self.sort_by_intensity = sort_by_intensity
         self.stack_telescope_images = stack_telescope_images
+        self.augmentation = augmentation
+        if self.augmentation is not None and self.augmentation.is_enabled:
+            if self.DLDataReader.mode != "mono":
+                raise ValueError(
+                    "CameraAugmentation is currently supported only in mono mode."
+                )
+            if self.augmentation.c6_rotation and "skydirection" in self.tasks:
+                raise ValueError(
+                    "C6 rotation augmentation cannot be used with 'skydirection' targets."
+                )
 
         # Convert Keras (H, W, C) input_shape to PyTorch (C, H, W)
         if self.DLDataReader.__class__.__name__ != "DLFeatureVectorReader":
@@ -135,8 +148,22 @@ class PyTorchDataset(Dataset):
             Labels for the requested tasks.
         """
         labels = {}
+        raw_np = batch["features"].data
+        cam_x = (
+            batch["cam_coord_offset_x"].data
+            if "cameradirection" in self.tasks
+            else None
+        )
+        cam_y = (
+            batch["cam_coord_offset_y"].data
+            if "cameradirection" in self.tasks
+            else None
+        )
+        if self.augmentation is not None and self.augmentation.is_enabled:
+            raw_np, cam_x, cam_y = self.augmentation.apply(raw_np, cam_x, cam_y)
+
         # Transpose raw batch: (B, H, W, C) -> (B, C, H, W)
-        raw_features = torch.from_numpy(batch["features"].data).float()
+        raw_features = torch.from_numpy(np.ascontiguousarray(raw_np)).float()
         features = raw_features.permute(0, 3, 1, 2)
 
         # Construct task tensors
@@ -163,10 +190,7 @@ class PyTorchDataset(Dataset):
                 labels["skydirection"] = sky_tensor
 
         if "cameradirection" in self.tasks:
-            cam = np.stack(
-                (batch["cam_coord_offset_x"].data, batch["cam_coord_offset_y"].data),
-                axis=1,
-            )
+            cam = np.stack((cam_x, cam_y), axis=1)
             cam_tensor = torch.from_numpy(cam).float()
             if isinstance(labels, dict):
                 labels["cameradirection"] = cam_tensor

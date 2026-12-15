@@ -28,6 +28,7 @@ from dl1_data_handler.io.reader.base import DLDataReader
 
 from ctlearn import __version__ as ctlearn_version
 from ctlearn.core.model import CTLearnModel
+from ctlearn.io.augmentation import CameraAugmentation
 from ctlearn.tools.utils import validate_trait_dict
 
 
@@ -190,6 +191,18 @@ class TrainCTLearnModel(Tool):
         ),
     ).tag(config=True)
 
+    augmentation = Dict(
+        default_value=None,
+        allow_none=True,
+        help=(
+            "Online data augmentation options applied only to the training loader during "
+            "monoscopic image-mapped training. Supported keys: 'c6_rotation' (bool, "
+            "discrete k*60 deg hexagonal rotation with synchronized cam_coord_offset labels), "
+            "'timing_jitter' (bool), 'gain_jitter' (bool), and optional numeric bounds "
+            "'timing_scale_range', 'timing_shift_std', 'gain_scale_std', 'gain_scale_clip'."
+        ),
+    ).tag(config=True)
+
     csv_summary_path = Path(
         default_value=None,
         allow_none=True,
@@ -346,6 +359,58 @@ class TrainCTLearnModel(Tool):
             raise ToolConfigurationError(
                 "Cannot stack telescope images when sorting by intensity. Disable sorting by intensity."
             )
+
+        # Configure optional training-only data augmentation
+        self.training_augmentation = None
+        if self.augmentation is not None:
+            allowed_aug_keys = {
+                "c6_rotation",
+                "timing_jitter",
+                "gain_jitter",
+                "timing_scale_range",
+                "timing_shift_std",
+                "gain_scale_std",
+                "gain_scale_clip",
+            }
+            unknown_keys = set(self.augmentation) - allowed_aug_keys
+            if unknown_keys:
+                raise ToolConfigurationError(
+                    f"Unknown augmentation option(s): {sorted(unknown_keys)}. "
+                    f"Supported keys: {sorted(allowed_aug_keys)}."
+                )
+            any_enabled = any(
+                bool(self.augmentation.get(flag, False))
+                for flag in ("c6_rotation", "timing_jitter", "gain_jitter")
+            )
+            if any_enabled:
+                if self.dl1dh_reader.mode != "mono":
+                    raise ToolConfigurationError(
+                        "Data augmentation is currently supported only in mono mode."
+                    )
+                if (
+                    self.augmentation.get("c6_rotation", False)
+                    and "skydirection" in self.reco_tasks
+                ):
+                    raise ToolConfigurationError(
+                        "C6 camera rotation augmentation is not supported with "
+                        "'skydirection' reconstruction; use 'cameradirection' instead."
+                    )
+                cam_mapper = (
+                    self.dl1dh_reader.image_mappers[self.dl1dh_reader.cam_name]
+                    if self.augmentation.get("c6_rotation", False)
+                    else None
+                )
+                try:
+                    self.training_augmentation = CameraAugmentation(
+                        image_mapper=cam_mapper,
+                        channels=getattr(self.dl1dh_reader, "channels", None),
+                        random_seed=self.random_seed,
+                        **self.augmentation,
+                    )
+                except (TypeError, ValueError) as exc:
+                    raise ToolConfigurationError(
+                        f"Invalid augmentation configuration: {exc}"
+                    ) from exc
 
         # Set up the data loaders for training and validation
         self.indices = list(range(self.dl1dh_reader.get_n_events()))

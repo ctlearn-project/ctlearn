@@ -176,6 +176,7 @@ class TrainCTLearnPyTorchModel(TrainCTLearnModel):
             tasks=self.reco_tasks,
             sort_by_intensity=self.sort_by_intensity,
             stack_telescope_images=self.stack_telescope_images,
+            augmentation=self.training_augmentation,
         )
         self.training_loader = DataLoader(
             dataset=self.training_dataset,
