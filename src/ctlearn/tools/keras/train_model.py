@@ -17,7 +17,7 @@ from dl1_data_handler.io.reader.base import DLDataReader
 import ctlearn.core.keras.model  # noqa: F401  # Register model subclasses.
 from ctlearn.core.model import CTLearnModel
 from ctlearn.io.keras.sequence import KerasSequence
-from ctlearn.tools.train_model import TrainCTLearnModel
+from ctlearn.tools.train_model import TrainCTLearnModel, compute_cosine_warmup_lr
 from ctlearn.tools.utils import model_conv_backend, validate_conv_backend
 
 
@@ -183,6 +183,7 @@ class TrainCTLearnKerasModel(TrainCTLearnModel):
             random_seed=self.random_seed,
             sort_by_intensity=self.sort_by_intensity,
             stack_telescope_images=self.stack_telescope_images,
+            events_per_epoch=self.events_per_epoch,
         )
         self.validation_loader = KerasSequence(
             DLDataReader=self.dl1dh_reader,
@@ -236,8 +237,26 @@ class TrainCTLearnKerasModel(TrainCTLearnModel):
             )
             self.callbacks.append(early_stopping_callback)
 
-        # Learning rate reducing callback
-        if self.lr_reducing is not None:
+        # Learning rate schedule / reducing callback
+        sched_name = (
+            str(self.lr_scheduler["name"]).lower()
+            if self.lr_scheduler is not None
+            else None
+        )
+        if sched_name == "cosine":
+            warmup_epochs = int(self.lr_scheduler.get("warmup_epochs", 0))
+            min_lr = float(self.lr_scheduler.get("min_lr", 0.0))
+            lr_schedule_callback = keras.callbacks.LearningRateScheduler(
+                lambda epoch, lr: compute_cosine_warmup_lr(
+                    epoch,
+                    self.learning_rate,
+                    self.n_epochs,
+                    warmup_epochs=warmup_epochs,
+                    min_lr=min_lr,
+                )
+            )
+            self.callbacks.append(lr_schedule_callback)
+        elif self.lr_reducing is not None:
             lr_reducing_callback = keras.callbacks.ReduceLROnPlateau(
                 monitor=monitor,
                 factor=self.lr_reducing["factor"],
@@ -295,17 +314,32 @@ class TrainCTLearnKerasModel(TrainCTLearnModel):
             )
 
             # Select optimizer with appropriate arguments
+            clip_kwargs = (
+                {"clipnorm": self.gradient_clip_norm}
+                if self.gradient_clip_norm is not None
+                else {}
+            )
             optimizers = {
                 "Adadelta": lambda: keras.optimizers.Adadelta(
-                    learning_rate=self.learning_rate
+                    learning_rate=self.learning_rate, **clip_kwargs
                 ),
                 "Adam": lambda: keras.optimizers.Adam(
-                    learning_rate=self.learning_rate, epsilon=self.adam_epsilon
+                    learning_rate=self.learning_rate,
+                    epsilon=self.adam_epsilon,
+                    **clip_kwargs,
+                ),
+                "AdamW": lambda: keras.optimizers.AdamW(
+                    learning_rate=self.learning_rate,
+                    epsilon=self.adam_epsilon,
+                    weight_decay=self.weight_decay,
+                    **clip_kwargs,
                 ),
                 "RMSProp": lambda: keras.optimizers.RMSprop(
-                    learning_rate=self.learning_rate
+                    learning_rate=self.learning_rate, **clip_kwargs
                 ),
-                "SGD": lambda: keras.optimizers.SGD(learning_rate=self.learning_rate),
+                "SGD": lambda: keras.optimizers.SGD(
+                    learning_rate=self.learning_rate, **clip_kwargs
+                ),
             }
             self.opt = optimizers[self.optimizer["name"]]()
 
