@@ -5,11 +5,13 @@ ctlearn data input/output functionalities
 from importlib import import_module
 
 __all__ = [
+    "CameraAugmentation",
     "KerasSequence",
     "PyTorchDataset",
 ]
 
 _LAZY_MODULES = {
+    "CameraAugmentation": ".augmentation",
     "KerasSequence": ".keras.sequence",
     "PyTorchDataset": ".pytorch.dataset",
 }

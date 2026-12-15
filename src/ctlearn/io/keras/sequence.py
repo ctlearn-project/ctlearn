@@ -51,6 +51,7 @@ class KerasSequence(Sequence):
         random_seed=None,
         sort_by_intensity=False,
         stack_telescope_images=False,
+        augmentation=None,
         **kwargs,
     ):
         """
@@ -72,6 +73,8 @@ class KerasSequence(Sequence):
             Whether to sort telescope images by Hillas intensity in descending order (default: False).
         stack_telescope_images : bool, optional
             Whether to stack images across telescopes along the channel dimension in stereo mode (default: False).
+        augmentation : CameraAugmentation, optional
+            Optional training-time augmentation pipeline (mono mode only).
         **kwargs : dict, optional
             Additional keyword arguments passed to the parent keras.utils.Sequence initializer.
         """
@@ -85,6 +88,16 @@ class KerasSequence(Sequence):
         self.on_epoch_end()
         self.stack_telescope_images = stack_telescope_images
         self.sort_by_intensity = sort_by_intensity
+        self.augmentation = augmentation
+        if self.augmentation is not None and self.augmentation.is_enabled:
+            if self.DLDataReader.mode != "mono":
+                raise ValueError(
+                    "CameraAugmentation is currently supported only in mono mode."
+                )
+            if self.augmentation.c6_rotation and "skydirection" in self.tasks:
+                raise ValueError(
+                    "C6 rotation augmentation cannot be used with 'skydirection' targets."
+                )
 
         # Set the input shape based on the mode of the DLDataReader
         if self.DLDataReader.__class__.__name__ != "DLFeatureVectorReader":
@@ -180,6 +193,18 @@ class KerasSequence(Sequence):
         # Retrieve the telescope images and store in the features dictionary
         labels = {}
         features = batch["features"].data
+        cam_x = (
+            batch["cam_coord_offset_x"].data
+            if "cameradirection" in self.tasks
+            else None
+        )
+        cam_y = (
+            batch["cam_coord_offset_y"].data
+            if "cameradirection" in self.tasks
+            else None
+        )
+        if self.augmentation is not None and self.augmentation.is_enabled:
+            features, cam_x, cam_y = self.augmentation.apply(features, cam_x, cam_y)
         if "type" in self.tasks:
             labels["type"] = to_categorical(
                 batch["true_shower_primary_class"].data,
@@ -203,13 +228,7 @@ class KerasSequence(Sequence):
                 axis=1,
             )
         if "cameradirection" in self.tasks:
-            labels["cameradirection"] = np.stack(
-                (
-                    batch["cam_coord_offset_x"].data,
-                    batch["cam_coord_offset_y"].data,
-                ),
-                axis=1,
-            )
+            labels["cameradirection"] = np.stack((cam_x, cam_y), axis=1)
         return features, labels
 
     def _get_stereo_item(self, batch):
