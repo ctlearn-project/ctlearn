@@ -621,9 +621,24 @@ def test_train_model_rejects_invalid_stacking_options(
     [
         ("optimizer", {"name": "Adam"}, "base_learning_rate"),
         (
+            "optimizer",
+            {"name": "AdamW", "base_learning_rate": 0.001},
+            "weight_decay",
+        ),
+        (
             "lr_reducing",
-            {"factor": 0.5, "patience": 5, "min_delta": 0.01},
+            {"factor": 0.5, "patience": 5, "min_delta": 0.01, "min_lr": 1e-6},
+            "name",
+        ),
+        (
+            "lr_reducing",
+            {"name": "plateau", "factor": 0.5, "patience": 5, "min_delta": 0.01},
             "min_lr",
+        ),
+        (
+            "lr_reducing",
+            {"name": "cosine", "min_lr": 1e-6},
+            "warmup_epochs",
         ),
         (
             "early_stopping",

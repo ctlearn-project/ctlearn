@@ -121,6 +121,63 @@ View training progress in real time with TensorBoard:
 
    $ tensorboard --logdir=/path/to/output_dir
 
+Training strategy and configuration options
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Training hyperparameters such as the optimizer, learning-rate modifier, epoch
+subsampling, and gradient clipping are configured under ``TrainCTLearnModel`` in
+your JSON config (see ``docs/source/config/ctlearn_train_model_example_config.json``):
+
+- **Optimizer** (``TrainCTLearnModel.optimizer``): Supports ``"Adam"``,
+  ``"AdamW"``, ``"RMSProp"``, ``"SGD"``, and ``"Adadelta"``. Every configuration
+  must specify ``"name"`` and ``"base_learning_rate"``; selecting ``"AdamW"``
+  also requires ``"weight_decay"``:
+
+  .. code-block:: json
+
+      "optimizer": {
+          "name": "AdamW",
+          "base_learning_rate": 0.0003,
+          "adam_epsilon": 1.0e-8,
+          "weight_decay": 0.01
+      }
+
+- **Learning-rate modifier** (``TrainCTLearnModel.lr_reducing``): Controlled
+  by a single unified block whose ``"name"`` selects a
+  :class:`~ctlearn.tools.utils.LearningRateModifier` mode (``"plateau"`` or
+  ``"cosine"``), or ``null`` to keep a constant learning rate. All keys
+  required for the chosen mode must be supplied explicitly:
+
+  .. tab-set::
+
+      .. tab-item:: Plateau (ReduceLROnPlateau)
+
+          .. code-block:: json
+
+              "lr_reducing": {
+                  "name": "plateau",
+                  "factor": 0.5,
+                  "patience": 5,
+                  "min_delta": 0.01,
+                  "min_lr": 0.000001
+              }
+
+      .. tab-item:: Cosine warmup + decay
+
+          .. code-block:: json
+
+              "lr_reducing": {
+                  "name": "cosine",
+                  "warmup_epochs": 1,
+                  "min_lr": 0.000001
+              }
+
+- **Epoch subsampling & gradient clipping**: Set
+  ``"events_per_epoch"`` to sample a fixed number of training events without
+  replacement per epoch, ``"max_val_events"`` to cap per-epoch validation cost
+  on large datasets, and ``"gradient_clip_norm"`` (``> 0``) to clip global
+  gradient L2 norms identically in both Keras and PyTorch.
+
 CWL training tool
 ^^^^^^^^^^^^^^^^^
 

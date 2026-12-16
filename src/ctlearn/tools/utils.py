@@ -14,12 +14,13 @@ from ctapipe.instrument import SubarrayDescription
 from ctapipe.instrument.optics import FocalLengthKind
 
 __all__ = [
-    "validate_trait_dict",
-    "get_lst1_subarray_description",
     "FrameworkType",
+    "LearningRateModifier",
+    "get_lst1_subarray_description",
+    "model_conv_backend",
     "setup_framework",
     "validate_conv_backend",
-    "model_conv_backend",
+    "validate_trait_dict",
 ]
 
 
@@ -31,17 +32,19 @@ def validate_trait_dict(trait_dict, required_keys):
     ----------
     trait_dict : dict
         Dictionary to validate.
-    required_keys : set
-        Set of required keys.
+    required_keys : set or iterable
+        Required keys that must be present in ``trait_dict``.
 
     Returns
     -------
     bool
         True if the dictionary contains all required keys.  Otherwise, raises a TraitError.
     """
-    missing_keys = required_keys - trait_dict.keys()
+    missing_keys = set(required_keys) - set(trait_dict.keys())
     if missing_keys:
-        raise TraitError(f"Dict is missing required key(s): {', '.join(missing_keys)}")
+        raise TraitError(
+            f"Dict is missing required key(s): {', '.join(sorted(missing_keys))}"
+        )
     return True
 
 
@@ -95,6 +98,22 @@ class FrameworkType(Enum):
 
     KERAS = "Keras"
     PYTORCH = "PyTorch"
+
+
+class LearningRateModifier(Enum):
+    """
+    Supported learning rate modifier strategies for model training.
+
+    Attributes
+    ----------
+    PLATEAU : str
+        Reduce learning rate when a monitored validation metric plateaus (``"plateau"``).
+    COSINE : str
+        Linear warmup followed by cosine decay across epochs (``"cosine"``).
+    """
+
+    PLATEAU = "plateau"
+    COSINE = "cosine"
 
 
 def setup_framework(model_paths):
