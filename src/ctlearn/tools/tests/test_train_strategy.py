@@ -417,14 +417,22 @@ def test_lr_reducing_plateau_and_none_modes(dl1_gamma_file, tmp_path):
         )
 
     pt_plateau = TrainCTLearnPyTorchModel(
-        config=_cfg("TrainCTLearnPyTorchModel", "PyTorchResNet", legacy_plateau, "pt_pl", num_workers=0)
+        config=_cfg(
+            "TrainCTLearnPyTorchModel",
+            "PyTorchResNet",
+            legacy_plateau,
+            "pt_pl",
+            num_workers=0,
+        )
     )
     pt_plateau.setup()
     pt_plateau.start()
     assert isinstance(pt_plateau.scheduler, torch.optim.lr_scheduler.ReduceLROnPlateau)
 
     pt_none = TrainCTLearnPyTorchModel(
-        config=_cfg("TrainCTLearnPyTorchModel", "PyTorchResNet", None, "pt_none", num_workers=0)
+        config=_cfg(
+            "TrainCTLearnPyTorchModel", "PyTorchResNet", None, "pt_none", num_workers=0
+        )
     )
     pt_none.setup()
     pt_none.start()
@@ -434,16 +442,21 @@ def test_lr_reducing_plateau_and_none_modes(dl1_gamma_file, tmp_path):
         config=_cfg("TrainCTLearnKerasModel", "KerasResNet", legacy_plateau, "k_pl")
     )
     k_plateau.setup()
-    assert any(isinstance(cb, keras.callbacks.ReduceLROnPlateau) for cb in k_plateau.callbacks)
+    assert any(
+        isinstance(cb, keras.callbacks.ReduceLROnPlateau) for cb in k_plateau.callbacks
+    )
     assert not any(
-        isinstance(cb, keras.callbacks.LearningRateScheduler) for cb in k_plateau.callbacks
+        isinstance(cb, keras.callbacks.LearningRateScheduler)
+        for cb in k_plateau.callbacks
     )
 
     k_none = TrainCTLearnKerasModel(
         config=_cfg("TrainCTLearnKerasModel", "KerasResNet", None, "k_none")
     )
     k_none.setup()
-    assert not any(isinstance(cb, keras.callbacks.ReduceLROnPlateau) for cb in k_none.callbacks)
+    assert not any(
+        isinstance(cb, keras.callbacks.ReduceLROnPlateau) for cb in k_none.callbacks
+    )
     assert not any(
         isinstance(cb, keras.callbacks.LearningRateScheduler) for cb in k_none.callbacks
     )
