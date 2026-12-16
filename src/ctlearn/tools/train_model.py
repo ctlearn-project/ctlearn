@@ -223,6 +223,7 @@ class TrainCTLearnModel(Tool):
 
     lr_reducing = Dict(
         default_value={
+            "name": "plateau",
             "factor": 0.5,
             "patience": 5,
             "min_delta": 0.01,
@@ -230,8 +231,12 @@ class TrainCTLearnModel(Tool):
         },
         allow_none=True,
         help=(
-            "Learning rate reducing parameters for the Keras callback or the PyTorch scheduler. "
-            "E.g. {'factor': 0.5, 'patience': 5, 'min_delta': 0.01, 'min_lr': 0.000001}. "
+            "Learning rate reducer/scheduler parameters for the Keras callback or "
+            "the PyTorch scheduler. Use 'name': 'plateau' (default if omitted) with "
+            "{'name': 'plateau', 'factor': 0.5, 'patience': 5, 'min_delta': 0.01, "
+            "'min_lr': 1e-6} or 'name': 'cosine' with "
+            "{'name': 'cosine', 'warmup_epochs': 1, 'min_lr': 1e-6}. "
+            "Set to None to disable learning rate modification."
         ),
     ).tag(config=True)
 
@@ -259,16 +264,6 @@ class TrainCTLearnModel(Tool):
         help=(
             "Optional cap on the number of validation events evaluated at the end of "
             "each epoch."
-        ),
-    ).tag(config=True)
-
-    lr_scheduler = Dict(
-        default_value=None,
-        allow_none=True,
-        help=(
-            "Optional learning rate schedule overriding ReduceLROnPlateau. "
-            "Supports {'name': 'cosine', 'warmup_epochs': 1, 'min_lr': 1e-6} or "
-            "{'name': 'plateau'}."
         ),
     ).tag(config=True)
 
@@ -489,40 +484,50 @@ class TrainCTLearnModel(Tool):
                 f"gradient_clip_norm must be > 0, got {self.gradient_clip_norm}."
             )
 
-        # Learning rate reducing callback
+        # Learning rate reducing / scheduling callback
+        self.lr_reducing_name = None
         if self.lr_reducing is not None:
-            # Validate the learning rate reducing parameters
-            validate_trait_dict(
-                self.lr_reducing, ["factor", "patience", "min_delta", "min_lr"]
-            )
-
-        if self.lr_scheduler is not None:
-            validate_trait_dict(self.lr_scheduler, ["name"])
-            sched_name = str(self.lr_scheduler["name"]).lower()
-            if sched_name not in {"cosine", "plateau"}:
+            sched_name = str(self.lr_reducing.get("name", "plateau")).lower()
+            if sched_name not in {"plateau", "cosine"}:
                 raise ToolConfigurationError(
-                    f"Unsupported lr_scheduler name '{self.lr_scheduler['name']}'. "
-                    "Supported values: 'cosine', 'plateau'."
+                    f"Unsupported lr_reducing name '{self.lr_reducing.get('name')}'. "
+                    "Supported values: 'plateau', 'cosine'."
                 )
-            unknown_sched_keys = set(self.lr_scheduler) - {
-                "name",
-                "warmup_epochs",
-                "min_lr",
-            }
-            if unknown_sched_keys:
-                raise ToolConfigurationError(
-                    f"Unknown lr_scheduler key(s): {sorted(unknown_sched_keys)}."
+            self.lr_reducing_name = sched_name
+            if sched_name == "plateau":
+                unknown_keys = set(self.lr_reducing) - {
+                    "name",
+                    "factor",
+                    "patience",
+                    "min_delta",
+                    "min_lr",
+                }
+                if unknown_keys:
+                    raise ToolConfigurationError(
+                        f"Unknown lr_reducing key(s) for 'plateau': {sorted(unknown_keys)}."
+                    )
+                validate_trait_dict(
+                    self.lr_reducing, ["factor", "patience", "min_delta", "min_lr"]
                 )
-            if sched_name == "cosine":
-                warmup_epochs = int(self.lr_scheduler.get("warmup_epochs", 0))
-                min_lr = float(self.lr_scheduler.get("min_lr", 0.0))
+            else:
+                unknown_keys = set(self.lr_reducing) - {
+                    "name",
+                    "warmup_epochs",
+                    "min_lr",
+                }
+                if unknown_keys:
+                    raise ToolConfigurationError(
+                        f"Unknown lr_reducing key(s) for 'cosine': {sorted(unknown_keys)}."
+                    )
+                warmup_epochs = int(self.lr_reducing.get("warmup_epochs", 0))
+                min_lr = float(self.lr_reducing.get("min_lr", 0.0))
                 if warmup_epochs < 0:
                     raise ToolConfigurationError(
-                        f"lr_scheduler['warmup_epochs'] must be >= 0, got {warmup_epochs}."
+                        f"lr_reducing['warmup_epochs'] must be >= 0, got {warmup_epochs}."
                     )
                 if min_lr < 0.0 or min_lr > self.learning_rate:
                     raise ToolConfigurationError(
-                        f"lr_scheduler['min_lr'] ({min_lr}) must satisfy "
+                        f"lr_reducing['min_lr'] ({min_lr}) must satisfy "
                         f"0 <= min_lr <= base_learning_rate ({self.learning_rate})."
                     )
 
