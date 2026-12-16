@@ -24,7 +24,11 @@ from torch.utils.tensorboard import SummaryWriter
 import ctlearn.core.pytorch.model  # noqa: F401  # Register model subclasses.
 from ctlearn.core.model import CTLearnModel
 from ctlearn.io.pytorch.dataset import PyTorchDataset
-from ctlearn.tools.train_model import TrainCTLearnModel, compute_cosine_warmup_lr
+from ctlearn.tools.train_model import (
+    LearningRateModifier,
+    TrainCTLearnModel,
+    compute_cosine_warmup_lr,
+)
 from ctlearn.tools.utils import model_conv_backend, validate_conv_backend
 
 
@@ -311,10 +315,9 @@ class TrainCTLearnPyTorchModel(TrainCTLearnModel):
         # Setup Learning Rate Scheduler
         self.scheduler = None
         if self.lr_reducing is not None:
-            sched_name = str(self.lr_reducing.get("name", "plateau")).lower()
-            if sched_name == "cosine":
-                warmup_epochs = int(self.lr_reducing.get("warmup_epochs", 0))
-                min_lr = float(self.lr_reducing.get("min_lr", 0.0))
+            if self.lr_modifier is LearningRateModifier.COSINE:
+                warmup_epochs = int(self.lr_reducing["warmup_epochs"])
+                min_lr = float(self.lr_reducing["min_lr"])
 
                 def _lr_factor(epoch_idx):
                     if self.learning_rate <= 0:
@@ -333,7 +336,7 @@ class TrainCTLearnPyTorchModel(TrainCTLearnModel):
                 self.scheduler = torch.optim.lr_scheduler.LambdaLR(
                     self.opt, lr_lambda=_lr_factor
                 )
-            else:
+            elif self.lr_modifier is LearningRateModifier.PLATEAU:
                 self.scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
                     self.opt,
                     mode="min",

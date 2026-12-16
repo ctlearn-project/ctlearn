@@ -2,7 +2,7 @@
 Base tool to train a ``CTLearnModel``on R1/DL1a data using the ``DLDataReader`` and ``DLDataLoader``.
 """
 
-__all__ = ["TrainCTLearnModel", "compute_cosine_warmup_lr"]
+__all__ = ["LearningRateModifier", "TrainCTLearnModel", "compute_cosine_warmup_lr"]
 
 import json
 import math
@@ -29,7 +29,22 @@ from dl1_data_handler.io.reader.base import DLDataReader
 
 from ctlearn import __version__ as ctlearn_version
 from ctlearn.core.model import CTLearnModel
-from ctlearn.tools.utils import validate_trait_dict
+from ctlearn.tools.utils import LearningRateModifier, validate_trait_dict
+
+LR_MODIFIER_REQUIRED_KEYS = {
+    LearningRateModifier.PLATEAU: {
+        "name",
+        "factor",
+        "patience",
+        "min_delta",
+        "min_lr",
+    },
+    LearningRateModifier.COSINE: {
+        "name",
+        "warmup_epochs",
+        "min_lr",
+    },
+}
 
 
 def compute_cosine_warmup_lr(
@@ -201,8 +216,10 @@ class TrainCTLearnModel(Tool):
             "adam_epsilon": 1.0e-8,
         },
         help=(
-            "Optimizer to use for training. "
-            "E.g. {'name': 'Adam', 'base_learning_rate': 0.0001, 'adam_epsilon': 1.0e-8}. "
+            "Optimizer to use for training. Supported names include 'Adam', 'AdamW' "
+            "(additionally requiring 'weight_decay'), 'RMSProp', 'SGD', and 'Adadelta'. "
+            "E.g. {'name': 'Adam', 'base_learning_rate': 0.0001, 'adam_epsilon': 1.0e-8} "
+            "or {'name': 'AdamW', 'base_learning_rate': 0.0003, 'weight_decay': 0.01}."
         ),
     ).tag(config=True)
 
@@ -223,7 +240,7 @@ class TrainCTLearnModel(Tool):
 
     lr_reducing = Dict(
         default_value={
-            "name": "plateau",
+            "name": LearningRateModifier.PLATEAU.value,
             "factor": 0.5,
             "patience": 5,
             "min_delta": 0.01,
@@ -231,12 +248,13 @@ class TrainCTLearnModel(Tool):
         },
         allow_none=True,
         help=(
-            "Learning rate reducer/scheduler parameters for the Keras callback or "
-            "the PyTorch scheduler. Use 'name': 'plateau' (default if omitted) with "
-            "{'name': 'plateau', 'factor': 0.5, 'patience': 5, 'min_delta': 0.01, "
-            "'min_lr': 1e-6} or 'name': 'cosine' with "
-            "{'name': 'cosine', 'warmup_epochs': 1, 'min_lr': 1e-6}. "
-            "Set to None to disable learning rate modification."
+            "Learning rate modifier configuration for the Keras callback or PyTorch "
+            "scheduler. Requires 'name' set to a LearningRateModifier value "
+            "('plateau' or 'cosine') and all keys required for that modifier "
+            "(no implicit defaults): {'name': 'plateau', 'factor': 0.5, 'patience': 5, "
+            "'min_delta': 0.01, 'min_lr': 1e-6} or {'name': 'cosine', "
+            "'warmup_epochs': 1, 'min_lr': 1e-6}. Set to None to disable learning "
+            "rate modification."
         ),
     ).tag(config=True)
 
@@ -470,14 +488,20 @@ class TrainCTLearnModel(Tool):
             self.validation_indices = self.validation_indices[: self.max_val_events]
 
         # Validate the optimizer parameters
-        validate_trait_dict(self.optimizer, ["name", "base_learning_rate"])
+        validate_trait_dict(self.optimizer, {"name", "base_learning_rate"})
         self.learning_rate = self.optimizer["base_learning_rate"]
         self.adam_epsilon = self.optimizer.get("adam_epsilon", 1e-8)
-        self.weight_decay = float(self.optimizer.get("weight_decay", 0.01))
-        if self.weight_decay < 0.0:
-            raise ToolConfigurationError(
-                f"optimizer['weight_decay'] must be >= 0, got {self.weight_decay}."
+        if self.optimizer["name"] == "AdamW":
+            validate_trait_dict(
+                self.optimizer, {"name", "base_learning_rate", "weight_decay"}
             )
+            self.weight_decay = float(self.optimizer["weight_decay"])
+            if self.weight_decay < 0.0:
+                raise ToolConfigurationError(
+                    f"optimizer['weight_decay'] must be >= 0, got {self.weight_decay}."
+                )
+        else:
+            self.weight_decay = None
 
         if self.gradient_clip_norm is not None and self.gradient_clip_norm <= 0.0:
             raise ToolConfigurationError(
@@ -485,42 +509,36 @@ class TrainCTLearnModel(Tool):
             )
 
         # Learning rate reducing / scheduling callback
-        self.lr_reducing_name = None
+        self.lr_modifier = None
         if self.lr_reducing is not None:
-            sched_name = str(self.lr_reducing.get("name", "plateau")).lower()
-            if sched_name not in {"plateau", "cosine"}:
-                raise ToolConfigurationError(
-                    f"Unsupported lr_reducing name '{self.lr_reducing.get('name')}'. "
-                    "Supported values: 'plateau', 'cosine'."
-                )
-            self.lr_reducing_name = sched_name
-            if sched_name == "plateau":
-                unknown_keys = set(self.lr_reducing) - {
-                    "name",
-                    "factor",
-                    "patience",
-                    "min_delta",
-                    "min_lr",
-                }
-                if unknown_keys:
-                    raise ToolConfigurationError(
-                        f"Unknown lr_reducing key(s) for 'plateau': {sorted(unknown_keys)}."
-                    )
-                validate_trait_dict(
-                    self.lr_reducing, ["factor", "patience", "min_delta", "min_lr"]
-                )
+            validate_trait_dict(self.lr_reducing, {"name"})
+            raw_name = self.lr_reducing["name"]
+            if isinstance(raw_name, LearningRateModifier):
+                self.lr_modifier = raw_name
             else:
-                unknown_keys = set(self.lr_reducing) - {
-                    "name",
-                    "warmup_epochs",
-                    "min_lr",
-                }
-                if unknown_keys:
-                    raise ToolConfigurationError(
-                        f"Unknown lr_reducing key(s) for 'cosine': {sorted(unknown_keys)}."
+                try:
+                    self.lr_modifier = LearningRateModifier(str(raw_name).lower())
+                except ValueError as exc:
+                    supported = ", ".join(
+                        f"'{mod.value}'" for mod in LearningRateModifier
                     )
-                warmup_epochs = int(self.lr_reducing.get("warmup_epochs", 0))
-                min_lr = float(self.lr_reducing.get("min_lr", 0.0))
+                    raise ToolConfigurationError(
+                        f"Unsupported lr_reducing name '{raw_name}'. "
+                        f"Supported values: {supported}."
+                    ) from exc
+
+            required_keys = LR_MODIFIER_REQUIRED_KEYS[self.lr_modifier]
+            validate_trait_dict(self.lr_reducing, required_keys)
+            unknown_keys = set(self.lr_reducing) - required_keys
+            if unknown_keys:
+                raise ToolConfigurationError(
+                    f"Unknown lr_reducing key(s) for '{self.lr_modifier.value}': "
+                    f"{sorted(unknown_keys)}."
+                )
+
+            if self.lr_modifier is LearningRateModifier.COSINE:
+                warmup_epochs = int(self.lr_reducing["warmup_epochs"])
+                min_lr = float(self.lr_reducing["min_lr"])
                 if warmup_epochs < 0:
                     raise ToolConfigurationError(
                         f"lr_reducing['warmup_epochs'] must be >= 0, got {warmup_epochs}."

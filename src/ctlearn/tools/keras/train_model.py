@@ -17,7 +17,11 @@ from dl1_data_handler.io.reader.base import DLDataReader
 import ctlearn.core.keras.model  # noqa: F401  # Register model subclasses.
 from ctlearn.core.model import CTLearnModel
 from ctlearn.io.keras.sequence import KerasSequence
-from ctlearn.tools.train_model import TrainCTLearnModel, compute_cosine_warmup_lr
+from ctlearn.tools.train_model import (
+    LearningRateModifier,
+    TrainCTLearnModel,
+    compute_cosine_warmup_lr,
+)
 from ctlearn.tools.utils import model_conv_backend, validate_conv_backend
 
 
@@ -239,10 +243,9 @@ class TrainCTLearnKerasModel(TrainCTLearnModel):
 
         # Learning rate reducing / scheduler callback
         if self.lr_reducing is not None:
-            sched_name = str(self.lr_reducing.get("name", "plateau")).lower()
-            if sched_name == "cosine":
-                warmup_epochs = int(self.lr_reducing.get("warmup_epochs", 0))
-                min_lr = float(self.lr_reducing.get("min_lr", 0.0))
+            if self.lr_modifier is LearningRateModifier.COSINE:
+                warmup_epochs = int(self.lr_reducing["warmup_epochs"])
+                min_lr = float(self.lr_reducing["min_lr"])
                 lr_schedule_callback = keras.callbacks.LearningRateScheduler(
                     lambda epoch, lr: compute_cosine_warmup_lr(
                         epoch,
@@ -253,7 +256,7 @@ class TrainCTLearnKerasModel(TrainCTLearnModel):
                     )
                 )
                 self.callbacks.append(lr_schedule_callback)
-            else:
+            elif self.lr_modifier is LearningRateModifier.PLATEAU:
                 lr_reducing_callback = keras.callbacks.ReduceLROnPlateau(
                     monitor=monitor,
                     factor=self.lr_reducing["factor"],
