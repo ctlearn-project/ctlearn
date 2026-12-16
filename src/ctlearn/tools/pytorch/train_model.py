@@ -310,41 +310,38 @@ class TrainCTLearnPyTorchModel(TrainCTLearnModel):
 
         # Setup Learning Rate Scheduler
         self.scheduler = None
-        sched_name = (
-            str(self.lr_scheduler["name"]).lower()
-            if self.lr_scheduler is not None
-            else None
-        )
-        if sched_name == "cosine":
-            warmup_epochs = int(self.lr_scheduler.get("warmup_epochs", 0))
-            min_lr = float(self.lr_scheduler.get("min_lr", 0.0))
+        if self.lr_reducing is not None:
+            sched_name = str(self.lr_reducing.get("name", "plateau")).lower()
+            if sched_name == "cosine":
+                warmup_epochs = int(self.lr_reducing.get("warmup_epochs", 0))
+                min_lr = float(self.lr_reducing.get("min_lr", 0.0))
 
-            def _lr_factor(epoch_idx):
-                if self.learning_rate == 0.0:
-                    return 1.0
-                return (
-                    compute_cosine_warmup_lr(
-                        epoch_idx,
-                        self.learning_rate,
-                        self.n_epochs,
-                        warmup_epochs=warmup_epochs,
-                        min_lr=min_lr,
+                def _lr_factor(epoch_idx):
+                    if self.learning_rate <= 0:
+                        return 1.0
+                    return (
+                        compute_cosine_warmup_lr(
+                            epoch_idx,
+                            self.learning_rate,
+                            self.n_epochs,
+                            warmup_epochs=warmup_epochs,
+                            min_lr=min_lr,
+                        )
+                        / self.learning_rate
                     )
-                    / self.learning_rate
-                )
 
-            self.scheduler = torch.optim.lr_scheduler.LambdaLR(
-                self.opt, lr_lambda=_lr_factor
-            )
-        elif self.lr_reducing is not None:
-            self.scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
-                self.opt,
-                mode="min",
-                factor=self.lr_reducing["factor"],
-                patience=self.lr_reducing["patience"],
-                threshold=self.lr_reducing["min_delta"],
-                min_lr=self.lr_reducing["min_lr"],
-            )
+                self.scheduler = torch.optim.lr_scheduler.LambdaLR(
+                    self.opt, lr_lambda=_lr_factor
+                )
+            else:
+                self.scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
+                    self.opt,
+                    mode="min",
+                    factor=self.lr_reducing["factor"],
+                    patience=self.lr_reducing["patience"],
+                    threshold=self.lr_reducing["min_delta"],
+                    min_lr=self.lr_reducing["min_lr"],
+                )
 
         self.loss_fns = self._get_loss_functions()
 

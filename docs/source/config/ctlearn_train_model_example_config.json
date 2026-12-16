@@ -11,6 +11,7 @@
             "adam_epsilon": 1.0e-8
         },
         "lr_reducing": {
+            "name": "plateau",
             "factor": 0.5,
             "patience": 5,
             "min_delta": 0.01,

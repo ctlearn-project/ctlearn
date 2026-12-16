@@ -1,5 +1,6 @@
 import math
 
+import keras
 import numpy as np
 import pytest
 import torch
@@ -12,7 +13,7 @@ from traitlets.config.loader import Config
 from ctlearn.io.keras.sequence import KerasSequence
 from ctlearn.tools.keras.train_model import TrainCTLearnKerasModel
 from ctlearn.tools.pytorch.train_model import TrainCTLearnPyTorchModel
-from ctlearn.tools.train_model import compute_cosine_warmup_lr
+from ctlearn.tools.train_model import TrainCTLearnModel, compute_cosine_warmup_lr
 
 
 def test_compute_cosine_warmup_lr_schedule():
@@ -118,7 +119,7 @@ def test_train_strategy_validation_and_max_val_events(dl1_gamma_file, tmp_path):
                     "base_learning_rate": 5e-4,
                     "weight_decay": 0.02,
                 },
-                "lr_scheduler": {
+                "lr_reducing": {
                     "name": "cosine",
                     "warmup_epochs": 1,
                     "min_lr": 1e-6,
@@ -128,12 +129,55 @@ def test_train_strategy_validation_and_max_val_events(dl1_gamma_file, tmp_path):
             "DLImageReader": base_reader_cfg,
         }
     )
+    assert not hasattr(TrainCTLearnModel, "lr_scheduler")
     tool = TrainCTLearnPyTorchModel(config=cfg)
     tool.setup()
+    assert tool.lr_reducing_name == "cosine"
     assert len(tool.validation_indices) == 3
     assert len(tool.validation_dataset) == 3
     assert len(tool.training_loader) == 2  # 4 events / batch_size 2
     assert len(tool.training_loader.sampler) == 2
+
+    # Backward-compatible legacy lr_reducing without "name" selects plateau
+    legacy_cfg = Config(
+        {
+            "TrainCTLearnPyTorchModel": {
+                "input_dir_signal": str(dl1_gamma_file.parent),
+                "file_pattern_signal": dl1_gamma_file.name,
+                "reco_tasks": ["energy"],
+                "batch_size": 2,
+                "lr_reducing": {
+                    "factor": 0.5,
+                    "patience": 5,
+                    "min_delta": 0.01,
+                    "min_lr": 1e-6,
+                },
+                "output_dir": str(tmp_path / "legacy_plateau_pt"),
+            },
+            "DLImageReader": base_reader_cfg,
+        }
+    )
+    legacy_tool = TrainCTLearnPyTorchModel(config=legacy_cfg)
+    legacy_tool.setup()
+    assert legacy_tool.lr_reducing_name == "plateau"
+
+    # Setting lr_reducing to None disables LR modification cleanly
+    none_cfg = Config(
+        {
+            "TrainCTLearnPyTorchModel": {
+                "input_dir_signal": str(dl1_gamma_file.parent),
+                "file_pattern_signal": dl1_gamma_file.name,
+                "reco_tasks": ["energy"],
+                "batch_size": 2,
+                "lr_reducing": None,
+                "output_dir": str(tmp_path / "none_lr_pt"),
+            },
+            "DLImageReader": base_reader_cfg,
+        }
+    )
+    none_tool = TrainCTLearnPyTorchModel(config=none_cfg)
+    none_tool.setup()
+    assert none_tool.lr_reducing_name is None
 
     invalid_cases = [
         ({"events_per_epoch": 0}, "events_per_epoch"),
@@ -150,10 +194,27 @@ def test_train_strategy_validation_and_max_val_events(dl1_gamma_file, tmp_path):
             },
             "weight_decay",
         ),
-        ({"lr_scheduler": {"name": "unknown"}}, "Unsupported lr_scheduler"),
+        ({"lr_reducing": {"name": "unknown"}}, "Unsupported lr_reducing"),
+        (
+            {"lr_reducing": {"name": "cosine", "factor": 0.5}},
+            "Unknown lr_reducing key",
+        ),
         (
             {
-                "lr_scheduler": {"name": "cosine", "min_lr": 1.0},
+                "lr_reducing": {
+                    "name": "plateau",
+                    "warmup_epochs": 1,
+                    "factor": 0.5,
+                    "patience": 5,
+                    "min_delta": 0.01,
+                    "min_lr": 1e-6,
+                }
+            },
+            "Unknown lr_reducing key",
+        ),
+        (
+            {
+                "lr_reducing": {"name": "cosine", "min_lr": 1.0},
                 "optimizer": {"name": "Adam", "base_learning_rate": 1e-3},
             },
             "min_lr",
@@ -230,7 +291,7 @@ def test_pytorch_and_keras_cosine_adamw_end_to_end(dl1_gamma_file, tmp_path):
                     "base_learning_rate": 1e-3,
                     "weight_decay": 0.01,
                 },
-                "lr_scheduler": {
+                "lr_reducing": {
                     "name": "cosine",
                     "warmup_epochs": 1,
                     "min_lr": 1e-5,
@@ -283,7 +344,7 @@ def test_pytorch_and_keras_cosine_adamw_end_to_end(dl1_gamma_file, tmp_path):
                     "base_learning_rate": 1e-3,
                     "weight_decay": 0.01,
                 },
-                "lr_scheduler": {
+                "lr_reducing": {
                     "name": "cosine",
                     "warmup_epochs": 1,
                     "min_lr": 1e-5,
@@ -313,4 +374,76 @@ def test_pytorch_and_keras_cosine_adamw_end_to_end(dl1_gamma_file, tmp_path):
         float(keras_tool.opt.learning_rate.numpy()),
         expected_keras_last_epoch_lr,
         rel_tol=1e-5,
+    )
+
+
+def test_lr_reducing_plateau_and_none_modes(dl1_gamma_file, tmp_path):
+    """Verify legacy plateau mode (omitted 'name') and lr_reducing=None in both backends."""
+    legacy_plateau = {
+        "factor": 0.5,
+        "patience": 5,
+        "min_delta": 0.01,
+        "min_lr": 1e-6,
+    }
+    common_reader = {
+        "mode": "mono",
+        "allowed_tels": [7],
+        "focal_length_choice": "EQUIVALENT",
+    }
+
+    def _cfg(tool_name, model_name, lr_cfg, out_subdir, **extra):
+        return Config(
+            {
+                tool_name: {
+                    "input_dir_signal": str(dl1_gamma_file.parent),
+                    "file_pattern_signal": dl1_gamma_file.name,
+                    "reco_tasks": ["energy"],
+                    "model_type": "ResNet",
+                    "batch_size": 2,
+                    "n_epochs": 1,
+                    "validation_split": 0.25,
+                    "events_per_epoch": 2,
+                    "max_val_events": 2,
+                    "lr_reducing": lr_cfg,
+                    "output_dir": str(tmp_path / out_subdir),
+                    **extra,
+                },
+                "DLImageReader": common_reader,
+                model_name: {
+                    "architecture": [{"filters": 4, "blocks": 1}],
+                    "head_layers": {"energy": [8, 1]},
+                },
+            }
+        )
+
+    pt_plateau = TrainCTLearnPyTorchModel(
+        config=_cfg("TrainCTLearnPyTorchModel", "PyTorchResNet", legacy_plateau, "pt_pl", num_workers=0)
+    )
+    pt_plateau.setup()
+    pt_plateau.start()
+    assert isinstance(pt_plateau.scheduler, torch.optim.lr_scheduler.ReduceLROnPlateau)
+
+    pt_none = TrainCTLearnPyTorchModel(
+        config=_cfg("TrainCTLearnPyTorchModel", "PyTorchResNet", None, "pt_none", num_workers=0)
+    )
+    pt_none.setup()
+    pt_none.start()
+    assert pt_none.scheduler is None
+
+    k_plateau = TrainCTLearnKerasModel(
+        config=_cfg("TrainCTLearnKerasModel", "KerasResNet", legacy_plateau, "k_pl")
+    )
+    k_plateau.setup()
+    assert any(isinstance(cb, keras.callbacks.ReduceLROnPlateau) for cb in k_plateau.callbacks)
+    assert not any(
+        isinstance(cb, keras.callbacks.LearningRateScheduler) for cb in k_plateau.callbacks
+    )
+
+    k_none = TrainCTLearnKerasModel(
+        config=_cfg("TrainCTLearnKerasModel", "KerasResNet", None, "k_none")
+    )
+    k_none.setup()
+    assert not any(isinstance(cb, keras.callbacks.ReduceLROnPlateau) for cb in k_none.callbacks)
+    assert not any(
+        isinstance(cb, keras.callbacks.LearningRateScheduler) for cb in k_none.callbacks
     )

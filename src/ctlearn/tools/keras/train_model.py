@@ -237,36 +237,33 @@ class TrainCTLearnKerasModel(TrainCTLearnModel):
             )
             self.callbacks.append(early_stopping_callback)
 
-        # Learning rate schedule / reducing callback
-        sched_name = (
-            str(self.lr_scheduler["name"]).lower()
-            if self.lr_scheduler is not None
-            else None
-        )
-        if sched_name == "cosine":
-            warmup_epochs = int(self.lr_scheduler.get("warmup_epochs", 0))
-            min_lr = float(self.lr_scheduler.get("min_lr", 0.0))
-            lr_schedule_callback = keras.callbacks.LearningRateScheduler(
-                lambda epoch, lr: compute_cosine_warmup_lr(
-                    epoch,
-                    self.learning_rate,
-                    self.n_epochs,
-                    warmup_epochs=warmup_epochs,
-                    min_lr=min_lr,
+        # Learning rate reducing / scheduler callback
+        if self.lr_reducing is not None:
+            sched_name = str(self.lr_reducing.get("name", "plateau")).lower()
+            if sched_name == "cosine":
+                warmup_epochs = int(self.lr_reducing.get("warmup_epochs", 0))
+                min_lr = float(self.lr_reducing.get("min_lr", 0.0))
+                lr_schedule_callback = keras.callbacks.LearningRateScheduler(
+                    lambda epoch, lr: compute_cosine_warmup_lr(
+                        epoch,
+                        self.learning_rate,
+                        self.n_epochs,
+                        warmup_epochs=warmup_epochs,
+                        min_lr=min_lr,
+                    )
                 )
-            )
-            self.callbacks.append(lr_schedule_callback)
-        elif self.lr_reducing is not None:
-            lr_reducing_callback = keras.callbacks.ReduceLROnPlateau(
-                monitor=monitor,
-                factor=self.lr_reducing["factor"],
-                patience=self.lr_reducing["patience"],
-                mode=monitor_mode,
-                verbose=1,
-                min_delta=self.lr_reducing["min_delta"],
-                min_lr=self.lr_reducing["min_lr"],
-            )
-            self.callbacks.append(lr_reducing_callback)
+                self.callbacks.append(lr_schedule_callback)
+            else:
+                lr_reducing_callback = keras.callbacks.ReduceLROnPlateau(
+                    monitor=monitor,
+                    factor=self.lr_reducing["factor"],
+                    patience=self.lr_reducing["patience"],
+                    mode=monitor_mode,
+                    verbose=1,
+                    min_delta=self.lr_reducing["min_delta"],
+                    min_lr=self.lr_reducing["min_lr"],
+                )
+                self.callbacks.append(lr_reducing_callback)
 
     def _on_epoch_begin(self, epoch, logs=None):
         self._epoch_start_time = time.perf_counter()
