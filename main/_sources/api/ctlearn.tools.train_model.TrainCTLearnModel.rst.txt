@@ -16,11 +16,14 @@ TrainCTLearnModel
       ~TrainCTLearnModel.csv_summary_path
       ~TrainCTLearnModel.dl1dh_reader_type
       ~TrainCTLearnModel.early_stopping
+      ~TrainCTLearnModel.events_per_epoch
       ~TrainCTLearnModel.file_pattern_background
       ~TrainCTLearnModel.file_pattern_signal
+      ~TrainCTLearnModel.gradient_clip_norm
       ~TrainCTLearnModel.input_dir_background
       ~TrainCTLearnModel.input_dir_signal
       ~TrainCTLearnModel.lr_reducing
+      ~TrainCTLearnModel.max_val_events
       ~TrainCTLearnModel.model_type
       ~TrainCTLearnModel.n_epochs
       ~TrainCTLearnModel.optimizer
@@ -51,11 +54,14 @@ TrainCTLearnModel
    .. autoattribute:: csv_summary_path
    .. autoattribute:: dl1dh_reader_type
    .. autoattribute:: early_stopping
+   .. autoattribute:: events_per_epoch
    .. autoattribute:: file_pattern_background
    .. autoattribute:: file_pattern_signal
+   .. autoattribute:: gradient_clip_norm
    .. autoattribute:: input_dir_background
    .. autoattribute:: input_dir_signal
    .. autoattribute:: lr_reducing
+   .. autoattribute:: max_val_events
    .. autoattribute:: model_type
    .. autoattribute:: n_epochs
    .. autoattribute:: optimizer

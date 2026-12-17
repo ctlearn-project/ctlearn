@@ -1,0 +1,19 @@
+LearningRateModifier
+====================
+
+.. currentmodule:: ctlearn.tools.train_model
+
+.. autoclass:: LearningRateModifier
+   :show-inheritance:
+
+   .. rubric:: Attributes Summary
+
+   .. autosummary::
+
+      ~LearningRateModifier.COSINE
+      ~LearningRateModifier.PLATEAU
+
+   .. rubric:: Attributes Documentation
+
+   .. autoattribute:: COSINE
+   .. autoattribute:: PLATEAU

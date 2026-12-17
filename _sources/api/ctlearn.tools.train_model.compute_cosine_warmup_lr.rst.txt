@@ -1,0 +1,6 @@
+compute_cosine_warmup_lr
+========================
+
+.. currentmodule:: ctlearn.tools.train_model
+
+.. autofunction:: compute_cosine_warmup_lr

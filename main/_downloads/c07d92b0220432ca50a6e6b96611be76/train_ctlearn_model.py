@@ -94,9 +94,9 @@ print("Only the _00 image files are selected; the _01 files are reserved.")
 #   example 50,000 p.e. intensity cut. It also specifies NectarCam waveform
 #   settings.
 # - ``ctlearn_train_model_example_config.json`` sets the
-#   reader, epoch and batch defaults, validation split, Adam optimizer and
-#   learning rate, checkpointing, learning-rate reduction, random seed, and
-#   early stopping.
+#   reader, epoch and batch defaults, validation split, optimizer and learning
+#   rate, checkpointing, learning-rate modifier (``"plateau"`` or
+#   ``"cosine"``), random seed, and early stopping.
 # - ``ctlearn_models_example_config.json`` defines the
 #   prediction heads, attention settings, custom ``SingleCNN`` and ``ResNet``
 #   architectures, and ``LoadedModel`` transfer-learning options.
@@ -801,3 +801,48 @@ plt.show()
 # ``CTLEARN_TUTORIAL_OUTPUT_DIR`` to a different location, use that directory
 # in the command instead. On a remote or cluster environment, use the
 # appropriate port forwarding to access the TensorBoard web interface.
+
+######################################################################
+# *Part G3* Customizing the training strategy
+# ===========================================
+#
+# The example config uses ``Adam`` together with plateau-based learning-rate
+# reduction (``"name": "plateau"``). For large-statistics production datasets,
+# ``TrainCTLearnModel`` provides additional options that can be combined in
+# your JSON configuration:
+#
+# - **Learning-rate modifier (``lr_reducing``)**: Both Keras and PyTorch read
+#   the same ``lr_reducing`` block, keyed by ``LearningRateModifier``
+#   (``"plateau"``, ``"cosine"``, or ``null`` to disable). All keys required by
+#   the chosen modifier must be specified (mixing keys or omitting required keys
+#   raises a configuration error):
+#
+#   .. code-block:: json
+#
+#      {
+#          "TrainCTLearnModel": {
+#              "n_epochs": 20,
+#              "events_per_epoch": 500000,
+#              "max_val_events": 100000,
+#              "gradient_clip_norm": 1.0,
+#              "optimizer": {
+#                  "name": "AdamW",
+#                  "base_learning_rate": 0.0003,
+#                  "adam_epsilon": 1.0e-8,
+#                  "weight_decay": 0.01
+#              },
+#              "lr_reducing": {
+#                  "name": "cosine",
+#                  "warmup_epochs": 1,
+#                  "min_lr": 1.0e-6
+#              }
+#          }
+#      }
+#
+# - **Subsampled epochs (``events_per_epoch`` / ``max_val_events``)**: Drawing
+#   a fixed subset without replacement each epoch keeps epoch times short so a
+#   cosine schedule can complete smooth warmup and decay over a fixed epoch
+#   budget while cycling through fresh events every epoch.
+# - **Decoupled weight decay & gradient clipping**: ``"AdamW"`` requires an
+#   explicit ``"weight_decay"`` (``>= 0``), and ``gradient_clip_norm`` (``> 0``)
+#   caps global gradient norms to stabilize high-learning-rate updates.

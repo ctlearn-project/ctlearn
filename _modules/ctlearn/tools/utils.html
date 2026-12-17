@@ -6,7 +6,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ctlearn.tools.utils &#8212; ctlearn 0.11.1.dev74+g5237fdbf0 documentation</title>
+    <title>ctlearn.tools.utils &#8212; ctlearn 0.12.1.dev5+g02f7e4795 documentation</title>
   
   
   
@@ -25,10 +25,11 @@
   </noscript>
   
   <!-- Loaded before other Sphinx assets -->
-  <link href="../../../_static/styles/theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
-<link href="../../../_static/styles/pydata-sphinx-theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
+  <link href="../../../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../../../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
 
     <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/graphviz.css?v=4ae1632d" />
     <link rel="stylesheet" type="text/css" href="../../../_static/sg_gallery.css?v=c83e6b79" />
     <link rel="stylesheet" type="text/css" href="../../../_static/sg_gallery-binder.css?v=f4aeca0c" />
     <link rel="stylesheet" type="text/css" href="../../../_static/sg_gallery-dataframe.css?v=2082cf3c" />
@@ -38,19 +39,19 @@
     <link rel="stylesheet" type="text/css" href="../../../_static/zenodo-icon.css?v=3f44c43a" />
   
   <!-- So that users can add custom icons -->
-  <script defer src="../../../_static/scripts/fontawesome.js?digest=75c7c72ae941e8b558d8"></script>
+  <script defer src="../../../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
   <!-- Pre-loaded scripts that we'll load fully later -->
-  <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
-<link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
+  <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=5d984b10"></script>
+    <script src="../../../_static/documentation_options.js?v=886bef95"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/sg-tags.js?v=d80f6fa4"></script>
     <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../../../_static/design-tabs.js?v=fcb327ea"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = '_modules/ctlearn/tools/utils';</script>
     <script>
-        DOCUMENTATION_OPTIONS.theme_version = '0.24.0';
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://ctlearn-project.github.io/ctlearn/_static/switcher.json';
         DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'main';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
@@ -63,7 +64,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.11.1.dev74+g5237fdbf0" />
+  <meta name="docsearch:version" content="0.12.1.dev5+g02f7e4795" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -140,8 +141,8 @@
     
     
     
-    <img src="../../../_static/ctlearn_logo_transparent.png" class="logo__image only-dark" alt="ctlearn 0.11.1.dev74+g5237fdbf0 documentation - Home"/>
-    <img src="../../../_static/ctlearn_logo_transparent.png" class="logo__image only-light pst-js-only" alt="ctlearn 0.11.1.dev74+g5237fdbf0 documentation - Home"/>
+    <img src="../../../_static/ctlearn_logo_transparent.png" class="logo__image only-dark" alt="ctlearn 0.12.1.dev5+g02f7e4795 documentation - Home"/>
+    <img src="../../../_static/ctlearn_logo_transparent.png" class="logo__image only-light pst-js-only" alt="ctlearn 0.12.1.dev5+g02f7e4795 documentation - Home"/>
   
   
 </a></div>
@@ -186,6 +187,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../../../developer-guide/index.html">
     Developer Guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../../workflows/index.html">
+    CWL Workflows
   </a>
 </li>
 
@@ -344,6 +352,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../../workflows/index.html">
+    CWL Workflows
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../../../api-reference/index.html">
     API Docs
   </a>
@@ -471,9 +486,6 @@
     
     <li class="breadcrumb-item"><a href="../../index.html" class="nav-link">Module code</a></li>
     
-    
-    <li class="breadcrumb-item"><a href="../../ctlearn.html" class="nav-link">ctlearn</a></li>
-    
     <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">ctlearn.tools.utils</span></li>
   </ul>
 </nav>
@@ -508,17 +520,16 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">ctapipe.instrument.optics</span><span class="w"> </span><span class="kn">import</span> <span class="n">FocalLengthKind</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span>
-    <span class="s2">"validate_trait_dict"</span><span class="p">,</span>
-    <span class="s2">"get_lst1_subarray_description"</span><span class="p">,</span>
     <span class="s2">"FrameworkType"</span><span class="p">,</span>
+    <span class="s2">"LearningRateModifier"</span><span class="p">,</span>
+    <span class="s2">"get_lst1_subarray_description"</span><span class="p">,</span>
+    <span class="s2">"model_conv_backend"</span><span class="p">,</span>
     <span class="s2">"setup_framework"</span><span class="p">,</span>
     <span class="s2">"validate_conv_backend"</span><span class="p">,</span>
-    <span class="s2">"model_conv_backend"</span><span class="p">,</span>
+    <span class="s2">"validate_trait_dict"</span><span class="p">,</span>
 <span class="p">]</span>
 
 
-<div class="viewcode-block" id="validate_trait_dict">
-<a class="viewcode-back" href="../../../api-reference/ctlearn.html#ctlearn.tools.utils.validate_trait_dict">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">validate_trait_dict</span><span class="p">(</span><span class="n">trait_dict</span><span class="p">,</span> <span class="n">required_keys</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Validate that a dictionary contains all required keys.</span>
@@ -527,23 +538,22 @@
 <span class="sd">    ----------</span>
 <span class="sd">    trait_dict : dict</span>
 <span class="sd">        Dictionary to validate.</span>
-<span class="sd">    required_keys : set</span>
-<span class="sd">        Set of required keys.</span>
+<span class="sd">    required_keys : set or iterable</span>
+<span class="sd">        Required keys that must be present in ``trait_dict``.</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
 <span class="sd">    bool</span>
 <span class="sd">        True if the dictionary contains all required keys.  Otherwise, raises a TraitError.</span>
 <span class="sd">    """</span>
-    <span class="n">missing_keys</span> <span class="o">=</span> <span class="n">required_keys</span> <span class="o">-</span> <span class="n">trait_dict</span><span class="o">.</span><span class="n">keys</span><span class="p">()</span>
+    <span class="n">missing_keys</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">required_keys</span><span class="p">)</span> <span class="o">-</span> <span class="nb">set</span><span class="p">(</span><span class="n">trait_dict</span><span class="o">.</span><span class="n">keys</span><span class="p">())</span>
     <span class="k">if</span> <span class="n">missing_keys</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="n">TraitError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Dict is missing required key(s): </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">missing_keys</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-    <span class="k">return</span> <span class="kc">True</span></div>
+        <span class="k">raise</span> <span class="n">TraitError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"Dict is missing required key(s): </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">missing_keys</span><span class="p">))</span><span class="si">}</span><span class="s2">"</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="kc">True</span>
 
 
-
-<div class="viewcode-block" id="get_lst1_subarray_description">
-<a class="viewcode-back" href="../../../api-reference/ctlearn.html#ctlearn.tools.utils.get_lst1_subarray_description">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">get_lst1_subarray_description</span><span class="p">(</span><span class="n">focal_length_choice</span><span class="o">=</span><span class="n">FocalLengthKind</span><span class="o">.</span><span class="n">EFFECTIVE</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Load subarray description from bundled file</span>
@@ -563,12 +573,9 @@
         <span class="n">Provenance</span><span class="p">()</span><span class="o">.</span><span class="n">add_input_file</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">role</span><span class="o">=</span><span class="s2">"SubarrayDescription"</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">SubarrayDescription</span><span class="o">.</span><span class="n">from_hdf</span><span class="p">(</span>
             <span class="n">path</span><span class="p">,</span> <span class="n">focal_length_choice</span><span class="o">=</span><span class="n">focal_length_choice</span>
-        <span class="p">)</span></div>
+        <span class="p">)</span>
 
 
-
-<div class="viewcode-block" id="FrameworkType">
-<a class="viewcode-back" href="../../../api-reference/ctlearn.html#ctlearn.tools.utils.FrameworkType">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">FrameworkType</span><span class="p">(</span><span class="n">Enum</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Deep learning framework type enumeration.</span>
@@ -596,12 +603,28 @@
 <span class="sd">    """</span>
 
     <span class="n">KERAS</span> <span class="o">=</span> <span class="s2">"Keras"</span>
-    <span class="n">PYTORCH</span> <span class="o">=</span> <span class="s2">"PyTorch"</span></div>
+    <span class="n">PYTORCH</span> <span class="o">=</span> <span class="s2">"PyTorch"</span>
+
+
+<div class="viewcode-block" id="LearningRateModifier">
+<a class="viewcode-back" href="../../../api/ctlearn.tools.train_model.LearningRateModifier.html#ctlearn.tools.train_model.LearningRateModifier">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">LearningRateModifier</span><span class="p">(</span><span class="n">Enum</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Supported learning rate modifier strategies for model training.</span>
+
+<span class="sd">    Attributes</span>
+<span class="sd">    ----------</span>
+<span class="sd">    PLATEAU : str</span>
+<span class="sd">        Reduce learning rate when a monitored validation metric plateaus (``"plateau"``).</span>
+<span class="sd">    COSINE : str</span>
+<span class="sd">        Linear warmup followed by cosine decay across epochs (``"cosine"``).</span>
+<span class="sd">    """</span>
+
+    <span class="n">PLATEAU</span> <span class="o">=</span> <span class="s2">"plateau"</span>
+    <span class="n">COSINE</span> <span class="o">=</span> <span class="s2">"cosine"</span></div>
 
 
 
-<div class="viewcode-block" id="setup_framework">
-<a class="viewcode-back" href="../../../api-reference/ctlearn.html#ctlearn.tools.utils.setup_framework">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">setup_framework</span><span class="p">(</span><span class="n">model_paths</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Detects the deep learning framework from model paths, ensures consistency,</span>
@@ -687,12 +710,9 @@
         <span class="k">else</span><span class="p">:</span>
             <span class="n">device</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">device</span><span class="p">(</span><span class="s2">"cpu"</span><span class="p">)</span>
             <span class="n">num_devices</span> <span class="o">=</span> <span class="mi">1</span>
-    <span class="k">return</span> <span class="n">framework_type</span><span class="p">,</span> <span class="n">num_devices</span><span class="p">,</span> <span class="n">strategy</span><span class="p">,</span> <span class="n">device</span></div>
+    <span class="k">return</span> <span class="n">framework_type</span><span class="p">,</span> <span class="n">num_devices</span><span class="p">,</span> <span class="n">strategy</span><span class="p">,</span> <span class="n">device</span>
 
 
-
-<div class="viewcode-block" id="validate_conv_backend">
-<a class="viewcode-back" href="../../../api-reference/ctlearn.html#ctlearn.tools.utils.validate_conv_backend">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">validate_conv_backend</span><span class="p">(</span><span class="n">image_mappers</span><span class="p">,</span> <span class="n">conv_backend</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Validate that the image mapper(s) used to build the input and the</span>
@@ -749,12 +769,9 @@
             <span class="s2">"conv_backend='hexagdly', and a square-mapped input (e.g. from "</span>
             <span class="s2">"BilinearMapper) must be paired with conv_backend='square'."</span>
         <span class="p">)</span>
-    <span class="k">return</span> <span class="kc">True</span></div>
+    <span class="k">return</span> <span class="kc">True</span>
 
 
-
-<div class="viewcode-block" id="model_conv_backend">
-<a class="viewcode-back" href="../../../api-reference/ctlearn.html#ctlearn.tools.utils.model_conv_backend">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">model_conv_backend</span><span class="p">(</span><span class="n">model</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Determine the convolution backend a (possibly loaded-from-disk) Keras</span>
@@ -797,8 +814,7 @@
         <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="p">(</span><span class="n">phgly</span><span class="o">.</span><span class="n">Conv2d</span><span class="p">,</span> <span class="n">phgly</span><span class="o">.</span><span class="n">MaxPool2d</span><span class="p">))</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">model</span><span class="o">.</span><span class="n">modules</span><span class="p">()):</span>
             <span class="k">return</span> <span class="s2">"hexagdly"</span>
 
-    <span class="k">return</span> <span class="s2">"hexagdly"</span> <span class="k">if</span> <span class="n">_uses_hexagdly</span><span class="p">(</span><span class="n">model</span><span class="p">)</span> <span class="k">else</span> <span class="s2">"square"</span></div>
-
+    <span class="k">return</span> <span class="s2">"hexagdly"</span> <span class="k">if</span> <span class="n">_uses_hexagdly</span><span class="p">(</span><span class="n">model</span><span class="p">)</span> <span class="k">else</span> <span class="s2">"square"</span>
 </pre></div>
 
                 </article>
@@ -828,8 +844,8 @@
   </div>
   
   <!-- Scripts loaded after <body> so the DOM is not blocked -->
-  <script defer src="../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8"></script>
-<script defer src="../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8"></script>
+  <script defer src="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
 
   <footer class="bd-footer">
 <div class="bd-footer__inner bd-page-width">
@@ -840,7 +856,7 @@
 
   <p class="copyright">
     
-      © Copyright CTLearn devs.  Last updated 18 Nov 2026 13:09.
+      © Copyright CTLearn devs.  Last updated 17 Dec 2026 12:02.
       <br/>
     
   </p>
@@ -862,7 +878,7 @@
         <div class="footer-item">
 <p class="theme-version">
   <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
-  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.24.0.
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
 </p></div>
       
     </div>
