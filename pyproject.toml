@@ -117,6 +117,7 @@ ctlearn-train-pytorch-model = "ctlearn.tools.pytorch.train_model:main"
 ctlearn-predict-mono-model = "ctlearn.tools.predict_mono_model:main"
 ctlearn-predict-stereo-model = "ctlearn.tools.predict_stereo_model:main"
 ctlearn-predict-LST1= "ctlearn.tools.predict_LST1:main"
+ctlearn-select-subarray-events = "ctlearn.tools.select_subarray_events:main"
 
 [tool.setuptools_scm]
 version_file = "src/ctlearn/_version.py"

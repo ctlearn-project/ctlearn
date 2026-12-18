@@ -81,7 +81,7 @@ inputs:
     type: string
     doc: |
       Path to output directory where trained model and logs will be saved.
-    default: "./"
+    default: "ctlearn_training"
     inputBinding:
       prefix: --output
 

@@ -526,7 +526,10 @@ def test_validate_data_mode(tmp_path, mode, waveform_flag):
     _, outputs = run_cwl_workflow(
         tmp_path, workflow, {"mode": mode, "waveform_flag": waveform_flag}
     )
-    assert outputs == {"mode": mode, "waveform_flag": waveform_flag}
+    assert outputs == {
+        "validated_mode": mode,
+        "validated_waveform_flag": waveform_flag,
+    }
 
 
 @pytest.mark.cwl_workflow
@@ -557,4 +560,4 @@ def test_validate_data_mode_rejects_stereo_waveforms(tmp_path):
 def test_validate_data_mode_defaults_to_images(tmp_path):
     workflow = files("ctlearn").joinpath("workflows", "validate_data_mode.cwl")
     _, outputs = run_cwl_workflow(tmp_path, workflow, {"mode": "stereo"})
-    assert outputs == {"mode": "stereo", "waveform_flag": False}
+    assert outputs == {"validated_mode": "stereo", "validated_waveform_flag": False}

@@ -1,13 +1,14 @@
 """ctlearn command line tools."""
 
 __all__ = [
-    "TrainCTLearnModel",
-    "TrainCTLearnKerasModel",
-    "LoggingModelCheckpoint",
-    "TrainCTLearnPyTorchModel",
     "LST1PredictionTool",
+    "LoggingModelCheckpoint",
     "MonoPredictCTLearnModel",
+    "SelectSubarrayEvents",
     "StereoPredictCTLearnModel",
+    "TrainCTLearnKerasModel",
+    "TrainCTLearnModel",
+    "TrainCTLearnPyTorchModel",
 ]
 
 
@@ -43,4 +44,8 @@ def __getattr__(name):
         from .predict_stereo_model import StereoPredictCTLearnModel
 
         return StereoPredictCTLearnModel
+    if name == "SelectSubarrayEvents":
+        from .select_subarray_events import SelectSubarrayEvents
+
+        return SelectSubarrayEvents
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -13,6 +13,7 @@ import ctlearn.tools as tools
         ("ctlearn.tools.predict_mono_model", "MonoPredictCTLearnModel"),
         ("ctlearn.tools.predict_stereo_model", "StereoPredictCTLearnModel"),
         ("ctlearn.tools.predict_LST1", "LST1PredictionTool"),
+        ("ctlearn.tools.select_subarray_events", "SelectSubarrayEvents"),
         ("ctlearn.tools.keras.train_model", "TrainCTLearnKerasModel"),
         ("ctlearn.tools.pytorch.train_model", "TrainCTLearnPyTorchModel"),
     ],
@@ -40,6 +41,7 @@ def test_module_main_guard_runs_tool(monkeypatch, module_name, tool_name):
         ("LST1PredictionTool", "ctlearn.tools.predict_LST1"),
         ("MonoPredictCTLearnModel", "ctlearn.tools.predict_mono_model"),
         ("StereoPredictCTLearnModel", "ctlearn.tools.predict_stereo_model"),
+        ("SelectSubarrayEvents", "ctlearn.tools.select_subarray_events"),
     ],
 )
 def test_lazy_tool_exports(name, module_name):

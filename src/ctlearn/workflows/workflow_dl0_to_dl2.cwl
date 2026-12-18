@@ -76,20 +76,20 @@ steps:
     in:
       mode: mode
       waveform_flag: waveform_flag
-    out: [mode, waveform_flag]
+    out: [validated_mode, validated_waveform_flag]
   dl0_to_dl1:
     run: process_dl0_dl1.cwl
     in:
       dl0: dl0
       processing_config: processing_config
-      write_r1_waveforms: check/waveform_flag
+      write_r1_waveforms: check/validated_waveform_flag
       dl1_filename: dl1_filename
     out: [dl1, provenance_log]
   dl1_to_dl2:
     run: predict_ctlearn_models.cwl
     in:
       input_file: dl0_to_dl1/dl1
-      mode: check/mode
+      mode: check/validated_mode
       config_files: prediction_config_files
       type_model: type_model
       energy_model: energy_model
