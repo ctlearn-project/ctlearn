@@ -2,10 +2,12 @@ name: CI
 
 on:
   push:
-    branches: ["**"]
+    branches: ["main"]
     tags: ["**"]
+  # Omit labeled/unlabeled so routine label changes do not trigger or cancel active PR runs via concurrency;
+  # full-ci and run-docs-tutorials apply on the next push or reopen.
   pull_request:
-    types: [opened, reopened, synchronize, labeled, unlabeled]
+    types: [opened, reopened, synchronize]
   workflow_dispatch:
     inputs:
       tag:
@@ -20,9 +22,17 @@ on:
   schedule:
     - cron: "0 2 * * *"  # Daily at 02:00 UTC
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   lint:
     runs-on: ubuntu-24.04
+    outputs:
+      run_docs_tutorials: ${{ steps.plan.outputs.run_docs_tutorials }}
+      pip_matrix: ${{ steps.plan.outputs.pip_matrix }}
+      pixi_matrix: ${{ steps.plan.outputs.pixi_matrix }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -33,6 +43,145 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Plan CI matrix
+        id: plan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          PR_LABELS_JSON: ${{ toJson(github.event.pull_request.labels.*.name) }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import subprocess
+
+          event_name = os.environ.get("EVENT_NAME", "")
+          base_ref = os.environ.get("BASE_REF", "") or "main"
+          raw_labels = os.environ.get("PR_LABELS_JSON") or "[]"
+          parsed_labels = json.loads(raw_labels)
+          labels = set(parsed_labels) if isinstance(parsed_labels, list) else set()
+
+          full_matrix = (event_name != "pull_request") or ("full-ci" in labels)
+
+          changed_files = []
+          if event_name == "pull_request":
+              diff_target = f"origin/{base_ref}...HEAD"
+              res = subprocess.run(
+                  ["git", "diff", "--name-only", diff_target],
+                  capture_output=True,
+                  text=True,
+                  check=False,
+              )
+              if res.returncode != 0:
+                  res = subprocess.run(
+                      ["git", "diff", "--name-only", "origin/main...HEAD"],
+                      capture_output=True,
+                      text=True,
+                      check=False,
+                  )
+              changed_files = [line.strip() for line in res.stdout.splitlines() if line.strip()]
+
+          if "skip-docs-tutorials" in labels:
+              run_docs_tutorials = False
+          elif (
+              event_name != "pull_request"
+              or "run-docs-tutorials" in labels
+              or any(f.startswith(("docs/", "examples/")) for f in changed_files)
+          ):
+              run_docs_tutorials = True
+          else:
+              run_docs_tutorials = False
+
+          core_pip = [
+              {
+                  "os": "ubuntu-24.04",
+                  "python-version": "3.12",
+                  "dl1dh-version": "latest",
+                  "tensorflow-version": "latest",
+                  "torch-version": "latest",
+              }
+          ]
+          full_pip = core_pip + [
+              {
+                  "os": "macos-26",
+                  "python-version": "3.12",
+                  "dl1dh-version": "latest",
+                  "tensorflow-version": "latest",
+                  "torch-version": "latest",
+              },
+              {
+                  "os": "ubuntu-24.04",
+                  "python-version": "3.12",
+                  "dl1dh-version": "nightly",
+                  "tensorflow-version": "latest",
+                  "torch-version": "latest",
+              },
+              {
+                  "os": "ubuntu-24.04",
+                  "python-version": "3.12",
+                  "dl1dh-version": "nightly",
+                  "ctapipe-version": "nightly",
+                  "tensorflow-version": "latest",
+                  "torch-version": "latest",
+              },
+              {
+                  "os": "ubuntu-24.04",
+                  "python-version": "3.12",
+                  "dl1dh-version": "latest",
+                  "tensorflow-version": "2.18.*",
+                  "torch-version": "2.4.*",
+              },
+              {
+                  "os": "ubuntu-24.04",
+                  "python-version": "3.13",
+                  "dl1dh-version": "latest",
+                  "tensorflow-version": "latest",
+                  "torch-version": "latest",
+              },
+              {
+                  "os": "ubuntu-24.04",
+                  "python-version": "3.14",
+                  "dl1dh-version": "latest",
+                  "tensorflow-version": "latest",
+                  "torch-version": "latest",
+              },
+          ]
+
+          core_pixi = [
+              {
+                  "os": "ubuntu-24.04",
+                  "python-version": "3.12",
+                  "pixi-environment": "test-py312",
+              }
+          ]
+          full_pixi = [
+              core_pixi[0],
+              {
+                  "os": "macos-26",
+                  "python-version": "3.12",
+                  "pixi-environment": "test-py312",
+              },
+              {
+                  "os": "ubuntu-24.04",
+                  "python-version": "3.13",
+                  "pixi-environment": "test-py313",
+              },
+              {
+                  "os": "ubuntu-24.04",
+                  "python-version": "3.14",
+                  "pixi-environment": "test-py314",
+              },
+          ]
+
+          pip_matrix = {"include": full_pip if full_matrix else core_pip}
+          pixi_matrix = {"include": full_pixi if full_matrix else core_pixi}
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"run_docs_tutorials={'true' if run_docs_tutorials else 'false'}\n")
+              fh.write(f"pip_matrix={json.dumps(pip_matrix, separators=(',', ':'))}\n")
+              fh.write(f"pixi_matrix={json.dumps(pixi_matrix, separators=(',', ':'))}\n")
+          PY
+
       - uses: pre-commit/action@2c7b3805fd2a0fd8c1884dcaebf91fc102a13ecd # v3.0.1
         with:
           extra_args: --files $(git diff origin/main --name-only)
@@ -41,7 +190,7 @@ jobs:
     needs: lint
     runs-on: ubuntu-24.04
     env:
-      SKIP_DOCS_TUTORIALS: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'skip-docs-tutorials') }}
+      SKIP_DOCS_TUTORIALS: ${{ needs.lint.outputs.run_docs_tutorials != 'true' }}
     steps:
       - name: Cache ctapipe data
         id: cache-ctapipe
@@ -114,14 +263,14 @@ jobs:
           PY
 
   docs:
-    needs: cache-test-data
+    needs: [lint, cache-test-data]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
     env:
       PIP_EXTRA_INDEX_URL: "https://download.pytorch.org/whl/cpu"
       CTLEARN_DOCS_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_type == 'tag' && github.ref_name || 'main' }}
-      SKIP_DOCS_TUTORIALS: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'skip-docs-tutorials') }}
+      SKIP_DOCS_TUTORIALS: ${{ needs.lint.outputs.run_docs_tutorials != 'true' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -310,28 +459,21 @@ jobs:
         run: pixi run -e test-py312 test -m cwl_workflow
 
   pixi:
-    needs: cache-test-data
+    needs: [lint, cache-test-data]
     if: >-
       github.event_name != 'pull_request' ||
       !contains(github.event.pull_request.labels.*.name, 'documentation-only')
     strategy:
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            python-version: "3.12"
-            pixi-environment: test-py312
-          - os: macos-26
-            python-version: "3.12"
-            pixi-environment: test-py312
-          - os: ubuntu-24.04
-            python-version: "3.13"
-            pixi-environment: test-py313
-          - os: ubuntu-24.04
-            python-version: "3.14"
-            pixi-environment: test-py314
+      matrix: ${{ fromJson(needs.lint.outputs.pixi_matrix) }}
     runs-on: ${{ matrix.os }}
     env:
       PIP_EXTRA_INDEX_URL: "https://download.pytorch.org/whl/cpu"
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      NUMBA_NUM_THREADS: "2"
+      TF_NUM_INTRAOP_THREADS: "2"
+      TF_NUM_INTEROP_THREADS: "1"
     defaults:
       run:
         shell: bash -el {0}
@@ -360,58 +502,26 @@ jobs:
         run: pixi run -e ${{ matrix.pixi-environment }} python --version | grep "Python ${PYTHON_VERSION}"
 
       - name: Run tests
-        run: pixi run -e ${{ matrix.pixi-environment }} test -m "not cwl_workflow"
+        run: pixi run -e ${{ matrix.pixi-environment }} test -n auto --dist loadscope -m "not cwl_workflow"
 
   pip:
-    needs: cache-test-data
+    needs: [lint, cache-test-data]
     if: >-
       github.event_name != 'pull_request' ||
       !contains(github.event.pull_request.labels.*.name, 'documentation-only')
     strategy:
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            python-version: '3.12'
-            dl1dh-version: latest
-            tensorflow-version: latest
-            torch-version: latest
-          - os: macos-26
-            python-version: '3.12'
-            dl1dh-version: latest
-            tensorflow-version: latest
-            torch-version: latest
-          - os: ubuntu-24.04
-            python-version: '3.12'
-            dl1dh-version: nightly
-            tensorflow-version: latest
-            torch-version: latest
-          - os: ubuntu-24.04
-            python-version: '3.12'
-            dl1dh-version: nightly
-            ctapipe-version: nightly
-            tensorflow-version: latest
-            torch-version: latest
-          - os: ubuntu-24.04
-            python-version: '3.12'
-            dl1dh-version: latest
-            tensorflow-version: '2.18.*'
-            torch-version: '2.4.*'
-          - os: ubuntu-24.04
-            python-version: '3.13'
-            dl1dh-version: latest
-            tensorflow-version: latest
-            torch-version: latest
-          - os: ubuntu-24.04
-            python-version: '3.14'
-            dl1dh-version: latest
-            tensorflow-version: latest
-            torch-version: latest
+      matrix: ${{ fromJson(needs.lint.outputs.pip_matrix) }}
       max-parallel: 12
     runs-on: ${{ matrix.os }}
     continue-on-error: ${{ matrix.dl1dh-version == 'nightly' }}
     env:
-      PIP_NO_CACHE_DIR: "1"
       PIP_EXTRA_INDEX_URL: "https://download.pytorch.org/whl/cpu"
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      NUMBA_NUM_THREADS: "2"
+      TF_NUM_INTRAOP_THREADS: "2"
+      TF_NUM_INTEROP_THREADS: "1"
     defaults:
       run:
         shell: bash -el {0}
@@ -511,7 +621,7 @@ jobs:
           matrix.dl1dh-version == 'latest' &&
           matrix.tensorflow-version == 'latest' &&
           matrix.torch-version == 'latest'
-        run: pytest -m "not cwl_workflow" --cov --cov-report=xml --cov-report=term-missing
+        run: pytest -n auto --dist loadscope -m "not cwl_workflow" --cov --cov-report=xml --cov-report=term-missing
 
       - name: Upload coverage for SonarCloud
         if: >-
@@ -532,7 +642,7 @@ jobs:
           matrix.dl1dh-version != 'latest' ||
           matrix.tensorflow-version != 'latest' ||
           matrix.torch-version != 'latest'
-        run: pytest -m "not cwl_workflow"
+        run: pytest -n auto --dist loadscope -m "not cwl_workflow"
 
   sonar:
     needs: pip
