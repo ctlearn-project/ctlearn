@@ -14,6 +14,7 @@ __all__ = [
     "CTLearnModel",
     "SingleCNN",
     "ResNet",
+    "DualBackboneResNet",
     "LoadedModel",
 ]
 
@@ -359,6 +360,204 @@ class ResNet(CTLearnModel):
         validate_trait_dict(self.head_activation_function, tasks)
         # Construct the name of the backbone model by appending "_block" to the model name
         self.backbone_name = self.name + "_block"
+
+
+class DualBackboneResNet(ResNet):
+    """
+    ``DualBackboneResNet`` splits charge and timing channels into twin ResNet streams.
+
+    Each stream processes its physical modality (charge vs. peak-time + optional
+    active-pixel mask derived from positive charge) through symmetric residual stages
+    with optional bidirectional cross-branch channel gating, fuses both representations
+    via a learned fusion module, and passes the merged feature map through shared
+    post-fusion residual stage(s) and optional telescope pointing conditioning.
+    """
+
+    name = Unicode(
+        "DualBackboneThinResNet",
+        help="Name of the model backbone.",
+    ).tag(config=True)
+
+    init_padding = Int(
+        default_value=1,
+        allow_none=False,
+        min=0,
+        help="Initial padding to apply to the input data.",
+    ).tag(config=True)
+
+    init_layer = Dict(
+        default_value={"filters": 48, "kernel_size": 3, "strides": 2},
+        allow_none=True,
+        help=(
+            "Parameters for the first convolutional layer of each branch. "
+            "E.g. ``{'filters': 48, 'kernel_size': 3, 'strides': 2}``."
+        ),
+    ).tag(config=True)
+
+    init_max_pool = Dict(
+        default_value=None,
+        allow_none=True,
+        help=(
+            "Parameters for the first max pooling layer of each branch. "
+            "E.g. ``{'size': 3, 'strides': 2}``."
+        ),
+    ).tag(config=True)
+
+    residual_block_type = CaselessStrEnum(
+        ["basic", "bottleneck"],
+        default_value="basic",
+        allow_none=False,
+        help="Type of residual block to use in branch and shared stages.",
+    ).tag(config=True)
+
+    norm_type = CaselessStrEnum(
+        ["batchnorm", "groupnorm"],
+        default_value="batchnorm",
+        allow_none=True,
+        help="Optional normalization layer ('batchnorm' or 'groupnorm') for stems, residual blocks, and fusion.",
+    ).tag(config=True)
+
+    use_pointing = Bool(
+        default_value=False,
+        allow_none=False,
+        help="Whether to condition pooled features on telescope pointing features.",
+    ).tag(config=True)
+
+    pointing_dim = Int(
+        default_value=4,
+        allow_none=False,
+        min=1,
+        help="Input dimensionality for telescope pointing conditioning.",
+    ).tag(config=True)
+
+    branch_architecture = List(
+        trait=Dict(),
+        default_value=[
+            {"filters": 48, "blocks": 2},
+            {"filters": 96, "blocks": 2},
+            {"filters": 192, "blocks": 2},
+        ],
+        allow_none=False,
+        help=(
+            "List of dicts specifying the pre-fusion residual stages for each branch. "
+            "Each dict must define 'filters' and 'blocks'."
+        ),
+    ).tag(config=True)
+
+    architecture = List(
+        trait=Dict(),
+        default_value=[
+            {"filters": 512, "blocks": 2},
+        ],
+        allow_none=False,
+        help=(
+            "List of dicts specifying the shared post-fusion residual stage(s). "
+            "May be empty if global pooling immediately follows fusion."
+        ),
+    ).tag(config=True)
+
+    fusion_type = CaselessStrEnum(
+        ["gated_concat", "concat", "add"],
+        default_value="gated_concat",
+        allow_none=False,
+        help="Bimodal fusion strategy between charge and timing streams.",
+    ).tag(config=True)
+
+    fusion_filters = Int(
+        default_value=256,
+        allow_none=True,
+        min=1,
+        help=(
+            "Output channel width after bimodal fusion. If None, uses the pre-fusion "
+            "branch output channel count."
+        ),
+    ).tag(config=True)
+
+    cross_gating = Bool(
+        default_value=True,
+        allow_none=False,
+        help=(
+            "Whether to apply residual bidirectional channel cross-gating between the "
+            "charge and timing streams after each pre-fusion stage."
+        ),
+    ).tag(config=True)
+
+    append_activity_mask = Bool(
+        default_value=True,
+        allow_none=False,
+        help=(
+            "Whether to append a binary/float activity mask (charge > 1e-5) to the "
+            "timing stream so background zeros differ from zero shower peak times."
+        ),
+    ).tag(config=True)
+
+    charge_channels = List(
+        trait=Int(),
+        default_value=[],
+        allow_none=False,
+        help=(
+            "Explicit input channel indices routed to the charge branch. "
+            "If empty together with 'timing_channels', defaults to even/odd channel split."
+        ),
+    ).tag(config=True)
+
+    timing_channels = List(
+        trait=Int(),
+        default_value=[],
+        allow_none=False,
+        help=(
+            "Explicit input channel indices routed to the timing branch. "
+            "If empty together with 'charge_channels', defaults to even/odd channel split."
+        ),
+    ).tag(config=True)
+
+    def __init__(
+        self,
+        tasks,
+        config=None,
+        parent=None,
+        **kwargs,
+    ):
+        """Initialize the DualBackboneResNet component."""
+        super().__init__(
+            tasks=tasks,
+            config=config,
+            parent=parent,
+            **kwargs,
+        )
+        if not self.branch_architecture:
+            raise ValueError(
+                "'branch_architecture' must contain at least one stage dict with 'filters' and 'blocks'."
+            )
+        for stage in self.branch_architecture:
+            validate_trait_dict(stage, ["filters", "blocks"])
+        for stage in self.architecture:
+            validate_trait_dict(stage, ["filters", "blocks"])
+
+    def _resolve_channel_splits(self, in_channels: int) -> tuple[list[int], list[int]]:
+        """Validate and resolve input channel indices for charge and timing streams."""
+        if in_channels < 2:
+            raise ValueError(
+                "DualBackboneResNet requires at least 2 input channels "
+                f"(charge and timing), got in_channels={in_channels}."
+            )
+        if not self.charge_channels and not self.timing_channels:
+            return list(range(0, in_channels, 2)), list(range(1, in_channels, 2))
+        if not self.charge_channels or not self.timing_channels:
+            raise ValueError(
+                "Both 'charge_channels' and 'timing_channels' must be specified when "
+                "overriding the default channel split."
+            )
+        for name, indices in (
+            ("charge_channels", self.charge_channels),
+            ("timing_channels", self.timing_channels),
+        ):
+            for idx in indices:
+                if idx < 0 or idx >= in_channels:
+                    raise ValueError(
+                        f"Channel index {idx} in '{name}' is out of bounds for in_channels={in_channels}."
+                    )
+        return list(self.charge_channels), list(self.timing_channels)
 
 
 class LoadedModel(CTLearnModel):
